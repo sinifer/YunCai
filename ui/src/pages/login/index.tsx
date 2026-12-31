@@ -1,19 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { App, Button, Input, Modal, Segmented } from "antd";
+import { App, Button, Input, Modal } from "antd";
 import type { InputRef } from "antd";
 import { useLocation, useNavigate } from "react-router";
-import {
-    ArrowLeftIcon,
-    BrowseOffIcon,
-    BrowseIcon,
-    MailIcon,
-    MobileIcon,
-    LogoQqFilledIcon,
-    SecuredIcon,
-    LogoWechatStrokeIcon,
-} from "tdesign-icons-react";
+import { ArrowLeftIcon, BrowseOffIcon, BrowseIcon } from "tdesign-icons-react";
 
-import { resetPassword, sendSmsCode, verifyRegisterPassword as verifyRegisterPasswordApi } from "@/api/auth";
+import { resetPassword, sendEmailCode, verifyRegisterPassword as verifyRegisterPasswordApi } from "@/api/auth";
 import { useAuth } from "@/auth/AuthContext";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { getSiteConfig } from "@/lib/site-config";
@@ -30,7 +21,6 @@ import { getSiteConfig } from "@/lib/site-config";
  * 跟随主题色与明暗，不再有第二套硬编码配色。
  * ============================================================ */
 
-/* 配色取全站 token：跟「主题设置」的主题色与明暗走，不再硬编码第二套绿/黑。 */
 const C = {
   ink: "var(--foreground)",
   sub: "var(--muted-foreground)",
@@ -44,41 +34,13 @@ const C = {
 
 /** 登录页输入框统一外观：52px 高、大圆角、填充底色，与全站主题 token 一致。 */
 const INPUT_CLASS = "!h-[52px] !rounded-xl !px-4 !text-[15px] !font-normal";
-const PHONE_RE = /^1\d{10}$/;
+const EMAIL_RE = /^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$/;
 
-/* 是否开放「短信验证码登录」。临时隐藏改 false 即可，恢复只改回 true。 */
-const ENABLE_SMS_LOGIN = false;
-
-/* 是否展示「其他登录方式」（企业微信 / 手机号 / SSO / QQ / 邮箱）。
- * 目前这些渠道都还没接，先整块隐藏，登录页只留手机号 + 密码。
- * 恢复时改回 true 即可，渠道映射 CHANNELS 保留未删。 */
-const ENABLE_OTHER_LOGIN: boolean = false;
-
-const LOGIN_TABS = [
-  { key: "phone", label: "验证码登录" },
-  { key: "password", label: "密码登录" },
-] as const;
-
-type LoginMode = "password" | "phone";
 type LoginStep = "login" | "register" | "set-password" | "reset-password";
-
-type Channel = {
-  key: string;
-  icon: typeof MobileIcon;
-  label: string;
-};
-
-const CHANNELS: Channel[] = [
-  { key: "wecom", icon: LogoWechatStrokeIcon, label: "企业微信" },
-  { key: "phone", icon: MobileIcon, label: "手机号" },
-  { key: "sso", icon: SecuredIcon, label: "SSO" },
-  { key: "qq", icon: LogoQqFilledIcon, label: "QQ" },
-  { key: "email", icon: MailIcon, label: "邮箱" },
-];
 
 export default function LoginPage() {
   const { message } = App.useApp();
-  const { login, loginByPhone, register, setPassword: setAccountPassword, needsPasswordSetup } = useAuth();
+  const { login, register, setPassword: setAccountPassword, needsPasswordSetup } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const from = (location.state as { from?: string } | null)?.from ?? "/app";
@@ -91,10 +53,9 @@ export default function LoginPage() {
     navigate(from, { replace: true });
   };
 
-  const [mode, setMode] = useState<LoginMode>(ENABLE_SMS_LOGIN ? "phone" : "password");
   const [step, setStep] = useState<LoginStep>("login");
   const [password, setPassword] = useState("");
-  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -111,31 +72,33 @@ export default function LoginPage() {
   const [countdown, setCountdown] = useState(0);
 
   const pwdRef = useRef<InputRef | null>(null);
-  const phoneRef = useRef<InputRef | null>(null);
+  const emailRef = useRef<InputRef | null>(null);
   const codeRef = useRef<InputRef | null>(null);
   const newPwdRef = useRef<InputRef | null>(null);
 
-  const phoneValid = PHONE_RE.test(phone.trim());
+  const emailValid = EMAIL_RE.test(email.trim());
   const resetReady =
-    phoneValid && code.trim().length === 6 && newPassword.length >= 8 && confirmPassword.length > 0;
+    emailValid && code.trim().length === 6 && newPassword.length >= 8 && confirmPassword.length > 0;
   const canSubmit =
     !submitting &&
     (step === "set-password"
       ? newPassword.length >= 8 && confirmPassword.length > 0
       : step === "register"
-        ? newPassword.length >= 8 && confirmPassword.length > 0 && verifiedRegisterPassword.length > 0
+        ? emailValid &&
+          code.trim().length === 6 &&
+          newPassword.length >= 8 &&
+          confirmPassword.length > 0 &&
+          verifiedRegisterPassword.length > 0
         : step === "reset-password"
           ? resetReady
-          : mode === "password"
-            ? phoneValid && password.length > 0
-            : phoneValid && code.trim().length === 6);
+          : emailValid && password.length > 0);
 
   // 挂载时重置表单并聚焦当前步骤的第一个输入框。
-  // needsPasswordSetup 变化时也要重跑：验证码首次登录成功后立刻切到设置密码步骤。
+  // needsPasswordSetup 变化时也要重跑：首次登录成功后立刻切到设置密码步骤。
   useEffect(() => {
-    setMode(ENABLE_SMS_LOGIN ? "phone" : "password");
     setStep(needsPasswordSetup ? "set-password" : "login");
-    setPhone("");
+    setEmail("");
+    setPassword("");
     setCode("");
     setNewPassword("");
     setConfirmPassword("");
@@ -146,7 +109,7 @@ export default function LoginPage() {
     setSubmitting(false);
     setShowPwd(false);
     const t = window.setTimeout(
-      () => (needsPasswordSetup ? newPwdRef : phoneRef).current?.focus(),
+      () => (needsPasswordSetup ? newPwdRef : emailRef).current?.focus(),
       120,
     );
     return () => window.clearTimeout(t);
@@ -159,8 +122,7 @@ export default function LoginPage() {
     return () => window.clearTimeout(t);
   }, [countdown]);
 
-  // Esc 在子步骤（找回密码 / 注册）退回登录步骤；登录步骤不再有「关闭弹窗」语义。
-  // 设置密码步骤必须先设完，不允许中途退出。
+  // Esc 在子步骤（找回密码 / 注册）退回登录步骤；设置密码步骤必须先设完，不允许中途退出。
   useEffect(() => {
     if (step === "set-password" || step === "login") return;
     const onKey = (e: KeyboardEvent) => {
@@ -177,35 +139,31 @@ export default function LoginPage() {
     setNewPassword("");
     setConfirmPassword("");
     setCode("");
+    setCountdown(0);
+    setSendingCode(false);
     if (next !== "register") {
       setVerifiedRegisterPassword("");
     }
     window.setTimeout(
-      () => (next === "reset-password" || next === "register" ? phoneRef : newPwdRef).current?.focus(),
+      () => (next === "reset-password" || next === "register" ? emailRef : newPwdRef).current?.focus(),
       0,
     );
   }
 
-  function switchMode(next: LoginMode) {
-    setMode(next);
-    setError(null);
-    setHint(null);
-    window.setTimeout(() => phoneRef.current?.focus(), 0);
-  }
-
-  async function handleSendCode() {
-    if (!phoneValid) {
-      setError("请输入正确的 11 位手机号");
+  async function handleSendEmailCode() {
+    if (!emailValid) {
+      setError("请输入正确的邮箱地址");
       return;
     }
     setError(null);
     setHint(null);
     setSendingCode(true);
     try {
-      const res = await sendSmsCode(phone.trim());
+      const purpose = step === "reset-password" ? "reset" : "register";
+      const res = await sendEmailCode(email.trim(), purpose);
       setCountdown(res.retrySeconds > 0 ? res.retrySeconds : 60);
-      setHint(res.message || "验证码已发送");
-      message.success(res.message || "验证码已发送");
+      setHint(res.message || "验证码已发送至邮箱");
+      message.success(res.message || "验证码已发送至邮箱");
     } catch (err) {
       const text = err instanceof Error ? err.message : "验证码发送失败，请重试";
       setError(text);
@@ -220,10 +178,7 @@ export default function LoginPage() {
     setError(null);
     setSubmitting(true);
     try {
-      const user =
-        mode === "phone"
-          ? await loginByPhone(phone.trim(), code.trim())
-          : await login(phone.trim(), password);
+      const user = await login(email.trim(), password);
 
       // 首次验证码登录自动建的号还没有密码：留在弹窗里补设，设完才进后台。
       if (user.hasPassword === false) {
@@ -235,13 +190,11 @@ export default function LoginPage() {
         return;
       }
 
-      // 登录成功跳回来源页；首次验证码建的号在上面已转去设置密码，不会走到这里。
       goAfterLogin();
     } catch (err) {
       setError(err instanceof Error ? err.message : "登录失败，请重试");
       setSubmitting(false);
-      if (mode === "phone") codeRef.current?.focus();
-      else pwdRef.current?.focus();
+      pwdRef.current?.focus();
     }
   }
 
@@ -311,7 +264,7 @@ export default function LoginPage() {
     setError(null);
     setSubmitting(true);
     try {
-      await register(phone.trim(), newPassword, verifiedRegisterPassword);
+      await register(email.trim(), code.trim(), newPassword, verifiedRegisterPassword);
       setVerifiedRegisterPassword("");
       goAfterLogin();
     } catch (err) {
@@ -323,7 +276,7 @@ export default function LoginPage() {
         openRegisterVerifyModal();
         return;
       }
-      phoneRef.current?.focus();
+      emailRef.current?.focus();
     }
   }
 
@@ -340,13 +293,13 @@ export default function LoginPage() {
     setError(null);
     setSubmitting(true);
     try {
-      await resetPassword(phone.trim(), code.trim(), newPassword);
-      setMode("password");
+      await resetPassword(email.trim(), code.trim(), newPassword);
       setStep("login");
       setPassword("");
       setNewPassword("");
       setConfirmPassword("");
       setCode("");
+      setCountdown(0);
       setHint("密码已重置，请使用新密码登录");
       window.setTimeout(() => pwdRef.current?.focus(), 0);
     } catch (err) {
@@ -362,15 +315,12 @@ export default function LoginPage() {
     <div
       className="relative flex min-h-svh flex-col overflow-hidden bg-(--card) font-sans text-(--foreground) antialiased"
       style={{
-        // 柔和品牌色光晕点缀，纯白/深色底都透得出，低透明度不影响可读性，明暗主题自适应。
         backgroundImage: [
           "radial-gradient(58% 46% at 10% -6%, color-mix(in srgb, var(--seed-primary) 9%, transparent) 0%, transparent 100%)",
           "radial-gradient(52% 42% at 96% 104%, color-mix(in srgb, var(--seed-primary) 6%, transparent) 0%, transparent 100%)",
         ].join(","),
       }}
     >
-      {/* 顶部：品牌标识与「返回官网」只在官方站点模式下显示，
-          私有化部署在 site.config.js 里关掉 showOfficialSite 即可隐藏官网入口。 */}
       {showOfficialSite && (
         <header className="relative z-10 flex items-center justify-between px-6 py-5 sm:px-10">
           <a href="/" className="inline-flex items-center gap-2.5" aria-label="账本首页">
@@ -395,406 +345,325 @@ export default function LoginPage() {
           className="w-full max-w-[480px] rounded-2xl border border-(--border) bg-(--card) px-8 py-12 sm:px-12 sm:py-14"
           style={{ boxShadow: "0 24px 60px -20px rgba(10,20,16,.12)" }}
         >
-          {/* 品牌 */}
-        <div className="flex items-center justify-center gap-2.5">
-          <BrandLogo size={36} />
-          <span className="text-[16px] font-medium tracking-tight" style={{ color: C.ink }}>
-            账本
-          </span>
-        </div>
+          <div className="flex items-center justify-center gap-2.5">
+            <BrandLogo size={36} />
+            <span className="text-[16px] font-medium tracking-tight" style={{ color: C.ink }}>
+              账本
+            </span>
+          </div>
 
-        <h2 className="mt-9 text-center text-[21px] font-medium" style={{ color: C.ink }}>
-          {step === "set-password"
-            ? "设置登录密码"
-            : step === "reset-password"
-              ? "找回密码"
-              : step === "register"
-                ? "手机号注册"
-                : mode === "password"
-                  ? "手机号密码登录"
-                  : "手机验证码登录"}
-        </h2>
+          <h2 className="mt-9 text-center text-[21px] font-medium" style={{ color: C.ink }}>
+            {step === "set-password"
+              ? "设置登录密码"
+              : step === "reset-password"
+                ? "找回密码"
+                : step === "register"
+                  ? "邮箱注册"
+                  : "邮箱密码登录"}
+          </h2>
 
-        {step === "set-password" && (
-          <p className="mt-3 text-center text-[12.5px] font-normal" style={{ color: C.sub }}>
-            首次登录请先设置密码，之后可用手机号 + 密码登录
-          </p>
-        )}
-
-        {step === "reset-password" && (
-          <p className="mt-3 text-center text-[12.5px] font-normal" style={{ color: C.sub }}>
-            通过注册手机号的短信验证码重置登录密码
-          </p>
-        )}
-
-        {step === "register" && (
-          <p className="mt-3 text-center text-[12.5px] font-normal" style={{ color: C.sub }}>
-            已通过密码验证，请填写手机号与登录密码
-          </p>
-        )}
-
-        {/* 登录方式切换（设置密码步骤不显示；关闭短信验证码时只余密码登录，隐藏切换条） */}
-        {step === "login" &&
-          (ENABLE_SMS_LOGIN ? LOGIN_TABS : LOGIN_TABS.filter((t) => t.key !== "phone")).length > 1 && (
-            <Segmented
-              block
-              className="mt-7 !h-11 !p-1 !text-[13.5px]"
-              value={mode}
-              onChange={(value) => switchMode(value as LoginMode)}
-              options={(ENABLE_SMS_LOGIN ? LOGIN_TABS : LOGIN_TABS.filter((t) => t.key !== "phone")).map((tab) => ({
-                label: tab.label,
-                value: tab.key,
-              }))}
-            />
-          )}
-
-        {/* 表单 */}
-        <form
-          className="mt-6 flex flex-col gap-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void (
-              step === "set-password"
-                ? handleSetupSubmit()
-                : step === "reset-password"
-                  ? handleResetSubmit()
-                  : step === "register"
-                    ? handleRegisterSubmit()
-                    : handleSubmit()
-            );
-          }}
-        >
-          {step === "set-password" ? (
-            <>
-              <Input.Password
-                ref={newPwdRef}
-                variant="filled"
-                className={INPUT_CLASS}
-                style={{ background: C.field, color: C.ink }}
-                visibilityToggle={{ visible: showPwd, onVisibleChange: setShowPwd }}
-                iconRender={(visible) => (visible ? <BrowseIcon /> : <BrowseOffIcon />)}
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                autoComplete="new-password"
-                maxLength={64}
-                placeholder="设置登录密码（至少 8 位）"
-              />
-
-              <Input
-                variant="filled"
-                className={INPUT_CLASS}
-                style={{ background: C.field, color: C.ink }}
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                type={showPwd ? "text" : "password"}
-                autoComplete="new-password"
-                maxLength={64}
-                placeholder="再次输入密码"
-              />
-            </>
-          ) : step === "reset-password" ? (
-            <>
-              <Input
-                ref={phoneRef}
-                variant="filled"
-                className={INPUT_CLASS}
-                style={{ background: C.field, color: C.ink }}
-                value={phone}
-                onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 11))}
-                inputMode="numeric"
-                autoComplete="tel"
-                maxLength={11}
-                placeholder="请输入注册手机号"
-              />
-
-              <div className="flex h-[52px] items-center gap-3 rounded-xl px-4" style={{ background: C.field }}>
-                <Input
-                  variant="borderless"
-                  className="!h-full !min-w-0 !flex-1 !bg-transparent !p-0 !text-[15px] !font-normal !shadow-none"
-                  style={{ color: C.ink }}
-                  value={code}
-                  onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={6}
-                  placeholder="短信验证码"
-                />
-                <span className="h-5 w-px shrink-0" style={{ background: C.line }} />
-                <Button
-                  type="link"
-                  size="small"
-                  className="shrink-0 !h-auto !p-0 !text-[13px] !font-normal"
-                  onClick={() => void handleSendCode()}
-                  disabled={countdown > 0 || sendingCode || !phoneValid}
-                >
-                  {countdown > 0 ? `${countdown}s 后重发` : sendingCode ? "发送中…" : "获取验证码"}
-                </Button>
-              </div>
-
-              <Input.Password
-                variant="filled"
-                className={INPUT_CLASS}
-                style={{ background: C.field, color: C.ink }}
-                visibilityToggle={{ visible: showPwd, onVisibleChange: setShowPwd }}
-                iconRender={(visible) => (visible ? <BrowseIcon /> : <BrowseOffIcon />)}
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                autoComplete="new-password"
-                maxLength={64}
-                placeholder="新密码（至少 8 位）"
-              />
-
-              <Input
-                variant="filled"
-                className={INPUT_CLASS}
-                style={{ background: C.field, color: C.ink }}
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                type={showPwd ? "text" : "password"}
-                autoComplete="new-password"
-                maxLength={64}
-                placeholder="再次输入新密码"
-              />
-
-              <Button
-                type="link"
-                size="small"
-                className="self-start !h-auto !p-0 !text-[12.5px] !font-normal"
-                style={{ color: C.sub }}
-                onClick={() => enterStep("login")}
-              >
-                返回登录
-              </Button>
-            </>
-          ) : step === "register" ? (
-            <>
-              <Input
-                ref={phoneRef}
-                variant="filled"
-                className={INPUT_CLASS}
-                style={{ background: C.field, color: C.ink }}
-                value={phone}
-                onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 11))}
-                inputMode="numeric"
-                autoComplete="tel"
-                maxLength={11}
-                placeholder="请输入手机号"
-              />
-
-              <Input.Password
-                ref={newPwdRef}
-                variant="filled"
-                className={INPUT_CLASS}
-                style={{ background: C.field, color: C.ink }}
-                visibilityToggle={{ visible: showPwd, onVisibleChange: setShowPwd }}
-                iconRender={(visible) => (visible ? <BrowseIcon /> : <BrowseOffIcon />)}
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                autoComplete="new-password"
-                maxLength={64}
-                placeholder="设置登录密码（至少 8 位）"
-              />
-
-              <Input
-                variant="filled"
-                className={INPUT_CLASS}
-                style={{ background: C.field, color: C.ink }}
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                type={showPwd ? "text" : "password"}
-                autoComplete="new-password"
-                maxLength={64}
-                placeholder="再次输入密码"
-              />
-
-              <Button
-                type="link"
-                size="small"
-                className="self-start !h-auto !p-0 !text-[12.5px] !font-normal"
-                style={{ color: C.sub }}
-                onClick={() => enterStep("login")}
-              >
-                已有账号？返回登录
-              </Button>
-            </>
-          ) : mode === "password" ? (
-            <>
-              <Input
-                ref={phoneRef}
-                variant="filled"
-                className={INPUT_CLASS}
-                style={{ background: C.field, color: C.ink }}
-                value={phone}
-                onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 11))}
-                inputMode="numeric"
-                autoComplete="tel"
-                maxLength={11}
-                placeholder="请输入手机号"
-              />
-
-              <Input.Password
-                ref={pwdRef}
-                variant="filled"
-                className={INPUT_CLASS}
-                style={{ background: C.field, color: C.ink }}
-                visibilityToggle={{ visible: showPwd, onVisibleChange: setShowPwd }}
-                iconRender={(visible) => (visible ? <BrowseIcon /> : <BrowseOffIcon />)}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete="current-password"
-                placeholder="请输入密码"
-              />
-
-              <Button
-                type="link"
-                size="small"
-                className="self-end !h-auto !p-0 !text-[12.5px] !font-normal"
-                style={{ color: C.brand }}
-                onClick={() => enterStep("reset-password")}
-              >
-                忘记密码？
-              </Button>
-            </>
-          ) : (
-            <>
-              <Input
-                ref={phoneRef}
-                variant="filled"
-                className={INPUT_CLASS}
-                style={{ background: C.field, color: C.ink }}
-                value={phone}
-                onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 11))}
-                inputMode="numeric"
-                autoComplete="tel"
-                maxLength={11}
-                placeholder="请输入手机号"
-              />
-
-              <div className="flex h-[52px] items-center gap-3 rounded-xl px-4" style={{ background: C.field }}>
-                <Input
-                  ref={codeRef}
-                  variant="borderless"
-                  className="!h-full !min-w-0 !flex-1 !bg-transparent !p-0 !text-[15px] !font-normal !shadow-none"
-                  style={{ color: C.ink }}
-                  value={code}
-                  onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={6}
-                  placeholder="请输入 6 位验证码"
-                />
-                <span className="h-5 w-px shrink-0" style={{ background: C.line }} />
-                <Button
-                  type="link"
-                  size="small"
-                  className="shrink-0 !h-auto !p-0 !text-[13px] !font-normal"
-                  onClick={() => void handleSendCode()}
-                  disabled={countdown > 0 || sendingCode}
-                >
-                  {countdown > 0 ? `${countdown}s 后重发` : sendingCode ? "发送中…" : "获取验证码"}
-                </Button>
-              </div>
-
-              <p className="px-0.5 text-[12px] font-normal" style={{ color: C.sub }}>
-                未注册的手机号验证通过后将自动创建账号
-              </p>
-            </>
-          )}
-
-          {error && (
-            <p className="px-0.5 text-[12.5px] font-normal" style={{ color: C.danger }}>
-              {error}
+          {step === "set-password" && (
+            <p className="mt-3 text-center text-[12.5px] font-normal" style={{ color: C.sub }}>
+              首次登录请先设置密码，之后可用邮箱 + 密码登录
             </p>
           )}
 
-          <Button
-            type="primary"
-            htmlType="submit"
-            disabled={!canSubmit}
-            loading={submitting}
-            className="mt-2 !h-[52px] !w-full !rounded-xl !text-[16px] !font-medium !text-white"
-            style={canSubmit ? { background: "var(--brand-fill)" } : { background: C.disabled, color: "var(--icon-muted)", cursor: "not-allowed" }}
+          {step === "reset-password" && (
+            <p className="mt-3 text-center text-[12.5px] font-normal" style={{ color: C.sub }}>
+              通过注册邮箱的邮箱验证码重置登录密码
+            </p>
+          )}
+
+          {step === "register" && (
+            <p className="mt-3 text-center text-[12.5px] font-normal" style={{ color: C.sub }}>
+              已通过密码验证，请填写邮箱、邮箱验证码与登录密码
+            </p>
+          )}
+
+          <form
+            className="mt-6 flex flex-col gap-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void (
+                step === "set-password"
+                  ? handleSetupSubmit()
+                  : step === "reset-password"
+                    ? handleResetSubmit()
+                    : step === "register"
+                      ? handleRegisterSubmit()
+                      : handleSubmit()
+              );
+            }}
           >
-            {step === "set-password"
-              ? submitting
-                ? "设置中…"
-                : "设置密码并进入"
-              : step === "reset-password"
-                ? submitting
-                  ? "重置中…"
-                  : "重置密码"
-                : step === "register"
-                  ? submitting
-                    ? "注册中…"
-                    : "注册并登录"
-                  : submitting
-                    ? "登录中…"
-                    : "登录"}
-          </Button>
-        </form>
+            {step === "set-password" ? (
+              <>
+                <Input.Password
+                  ref={newPwdRef}
+                  variant="filled"
+                  className={INPUT_CLASS}
+                  style={{ background: C.field, color: C.ink }}
+                  visibilityToggle={{ visible: showPwd, onVisibleChange: setShowPwd }}
+                  iconRender={(visible) => (visible ? <BrowseIcon /> : <BrowseOffIcon />)}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  autoComplete="new-password"
+                  maxLength={64}
+                  placeholder="设置登录密码（至少 8 位）"
+                />
 
-        {step === "login" && (
-          <p className="mt-5 text-center text-[12.5px] font-normal" style={{ color: C.sub }}>
-            还没有账号？
-            <Button
-              type="link"
-              size="small"
-              className="!h-auto !p-0 !text-[12.5px] !font-normal"
-              style={{ color: C.brand }}
-              onClick={openRegisterVerifyModal}
-            >
-              立即注册
-            </Button>
-          </p>
-        )}
+                <Input
+                  variant="filled"
+                  className={INPUT_CLASS}
+                  style={{ background: C.field, color: C.ink }}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  type={showPwd ? "text" : "password"}
+                  autoComplete="new-password"
+                  maxLength={64}
+                  placeholder="再次输入密码"
+                />
+              </>
+            ) : step === "reset-password" ? (
+              <>
+                <Input
+                  ref={emailRef}
+                  variant="filled"
+                  className={INPUT_CLASS}
+                  style={{ background: C.field, color: C.ink }}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  type="email"
+                  autoComplete="email"
+                  maxLength={100}
+                  placeholder="请输入注册邮箱"
+                />
 
-        {/* 其他登录方式（设置密码步骤不显示）。
-            目前整块隐藏，登录页只留手机号 + 密码；把 ENABLE_OTHER_LOGIN 改回 true 即恢复。 */}
-        {step === "login" && ENABLE_OTHER_LOGIN && (
-          <>
-            <div className="mt-11 flex items-center gap-3">
-              <span className="h-px flex-1" style={{ background: C.line }} />
-              <span className="text-[12px] font-normal" style={{ color: C.faint }}>
-                其他登录方式
-              </span>
-              <span className="h-px flex-1" style={{ background: C.line }} />
-            </div>
-
-            <div className="mt-6 flex items-center justify-center gap-6">
-              {CHANNELS.map((ch) => (
-                <Button
-                  key={ch.key}
-                  type="text"
-                  onClick={() =>
-                    ch.key === "phone"
-                      ? switchMode(mode === "password" ? "phone" : "password")
-                      : setHint(`${ch.label}登录暂未开放，请先用手机号密码或验证码登录`)
-                  }
-                  aria-label={`${ch.label}登录`}
-                  title={`${ch.label}登录`}
-                  className="!flex !h-auto !w-[52px] !flex-col !items-center !gap-2 !p-0 transition-opacity hover:!opacity-70"
-                >
-                  <span
-                    className="flex size-[52px] items-center justify-center rounded-full"
-                    style={{ background: C.field, color: "var(--muted-foreground)" }}
+                <div className="flex h-[52px] items-center gap-3 rounded-xl px-4" style={{ background: C.field }}>
+                  <Input
+                    ref={codeRef}
+                    variant="borderless"
+                    className="!h-full !min-w-0 !flex-1 !bg-transparent !p-0 !text-[15px] !font-normal !shadow-none"
+                    style={{ color: C.ink }}
+                    value={code}
+                    onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    placeholder="邮箱验证码"
+                  />
+                  <Button
+                    type="link"
+                    size="small"
+                    className="shrink-0 !h-auto !p-0 !text-[13px] !font-normal"
+                    onClick={() => void handleSendEmailCode()}
+                    disabled={countdown > 0 || sendingCode || !emailValid}
                   >
-                    <ch.icon className="text-[20px]" />
-                  </span>
-                  <span className="text-[11px] font-normal" style={{ color: C.faint }}>
-                    {ch.label}
-                  </span>
-                </Button>
-              ))}
-            </div>
-          </>
-        )}
+                    {countdown > 0 ? `${countdown}s 后重发` : sendingCode ? "发送中…" : "获取验证码"}
+                  </Button>
+                </div>
 
-        {/* 提示（如重置密码成功）不随登录方式一起隐藏 */}
-        {step === "login" && hint && (
-          <p className="mt-5 text-center text-[12px] font-normal" style={{ color: C.brand }}>
-            {hint}
-          </p>
-        )}
+                <Input.Password
+                  variant="filled"
+                  className={INPUT_CLASS}
+                  style={{ background: C.field, color: C.ink }}
+                  visibilityToggle={{ visible: showPwd, onVisibleChange: setShowPwd }}
+                  iconRender={(visible) => (visible ? <BrowseIcon /> : <BrowseOffIcon />)}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  autoComplete="new-password"
+                  maxLength={64}
+                  placeholder="新密码（至少 8 位）"
+                />
+
+                <Input
+                  variant="filled"
+                  className={INPUT_CLASS}
+                  style={{ background: C.field, color: C.ink }}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  type={showPwd ? "text" : "password"}
+                  autoComplete="new-password"
+                  maxLength={64}
+                  placeholder="再次输入新密码"
+                />
+
+                <Button
+                  type="link"
+                  size="small"
+                  className="self-start !h-auto !p-0 !text-[12.5px] !font-normal"
+                  style={{ color: C.sub }}
+                  onClick={() => enterStep("login")}
+                >
+                  返回登录
+                </Button>
+              </>
+            ) : step === "register" ? (
+              <>
+                <Input
+                  ref={emailRef}
+                  variant="filled"
+                  className={INPUT_CLASS}
+                  style={{ background: C.field, color: C.ink }}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  type="email"
+                  autoComplete="email"
+                  maxLength={100}
+                  placeholder="请输入邮箱"
+                />
+
+                <div className="flex h-[52px] items-center gap-3 rounded-xl px-4" style={{ background: C.field }}>
+                  <Input
+                    ref={codeRef}
+                    variant="borderless"
+                    className="!h-full !min-w-0 !flex-1 !bg-transparent !p-0 !text-[15px] !font-normal !shadow-none"
+                    style={{ color: C.ink }}
+                    value={code}
+                    onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    placeholder="邮箱验证码"
+                  />
+                  <Button
+                    type="link"
+                    size="small"
+                    className="shrink-0 !h-auto !p-0 !text-[13px] !font-normal"
+                    onClick={() => void handleSendEmailCode()}
+                    disabled={countdown > 0 || sendingCode || !emailValid}
+                  >
+                    {countdown > 0 ? `${countdown}s 后重发` : sendingCode ? "发送中…" : "获取验证码"}
+                  </Button>
+                </div>
+
+                <Input.Password
+                  ref={newPwdRef}
+                  variant="filled"
+                  className={INPUT_CLASS}
+                  style={{ background: C.field, color: C.ink }}
+                  visibilityToggle={{ visible: showPwd, onVisibleChange: setShowPwd }}
+                  iconRender={(visible) => (visible ? <BrowseIcon /> : <BrowseOffIcon />)}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  autoComplete="new-password"
+                  maxLength={64}
+                  placeholder="设置登录密码（至少 8 位）"
+                />
+
+                <Input
+                  variant="filled"
+                  className={INPUT_CLASS}
+                  style={{ background: C.field, color: C.ink }}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  type={showPwd ? "text" : "password"}
+                  autoComplete="new-password"
+                  maxLength={64}
+                  placeholder="再次输入密码"
+                />
+
+                <Button
+                  type="link"
+                  size="small"
+                  className="self-start !h-auto !p-0 !text-[12.5px] !font-normal"
+                  style={{ color: C.sub }}
+                  onClick={() => enterStep("login")}
+                >
+                  已有账号？返回登录
+                </Button>
+              </>
+            ) : (
+              <>
+                <Input
+                  ref={emailRef}
+                  variant="filled"
+                  className={INPUT_CLASS}
+                  style={{ background: C.field, color: C.ink }}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  type="email"
+                  autoComplete="email"
+                  maxLength={100}
+                  placeholder="请输入邮箱"
+                />
+
+                <Input.Password
+                  ref={pwdRef}
+                  variant="filled"
+                  className={INPUT_CLASS}
+                  style={{ background: C.field, color: C.ink }}
+                  visibilityToggle={{ visible: showPwd, onVisibleChange: setShowPwd }}
+                  iconRender={(visible) => (visible ? <BrowseIcon /> : <BrowseOffIcon />)}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
+                  placeholder="请输入密码"
+                />
+
+                <Button
+                  type="link"
+                  size="small"
+                  className="self-end !h-auto !p-0 !text-[12.5px] !font-normal"
+                  style={{ color: C.brand }}
+                  onClick={() => enterStep("reset-password")}
+                >
+                  忘记密码？
+                </Button>
+              </>
+            )}
+
+            {error && (
+              <p className="px-0.5 text-[12.5px] font-normal" style={{ color: C.danger }}>
+                {error}
+              </p>
+            )}
+
+            <Button
+              type="primary"
+              htmlType="submit"
+              disabled={!canSubmit}
+              loading={submitting}
+              className="mt-2 !h-[52px] !w-full !rounded-xl !text-[16px] !font-medium !text-white"
+              style={canSubmit ? { background: "var(--brand-fill)" } : { background: C.disabled, color: "var(--icon-muted)", cursor: "not-allowed" }}
+            >
+              {step === "set-password"
+                ? submitting
+                  ? "设置中…"
+                  : "设置密码并进入"
+                : step === "reset-password"
+                  ? submitting
+                    ? "重置中…"
+                    : "重置密码"
+                  : step === "register"
+                    ? submitting
+                      ? "注册中…"
+                      : "注册并登录"
+                    : submitting
+                      ? "登录中…"
+                      : "登录"}
+            </Button>
+          </form>
+
+          {step === "login" && (
+            <p className="mt-5 text-center text-[12.5px] font-normal" style={{ color: C.sub }}>
+              还没有账号？
+              <Button
+                type="link"
+                size="small"
+                className="!h-auto !p-0 !text-[12.5px] !font-normal"
+                style={{ color: C.brand }}
+                onClick={openRegisterVerifyModal}
+              >
+                立即注册
+              </Button>
+            </p>
+          )}
+
+          {step === "login" && hint && (
+            <p className="mt-5 text-center text-[12px] font-normal" style={{ color: C.brand }}>
+              {hint}
+            </p>
+          )}
         </div>
       </main>
 
@@ -834,7 +703,6 @@ export default function LoginPage() {
         )}
       </Modal>
 
-      {/* 页脚备案号：按国内法规展示 ICP 备案号并链接工信部备案系统；icp 留空则隐藏。 */}
       {icp && (
         <footer className="relative z-10 flex justify-center px-6 pb-6">
           <a

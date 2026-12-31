@@ -22,10 +22,13 @@ namespace YunCai.Modules.Identity.Application
 
         public Task<LoginResult?> Handle(LoginCommand request, CancellationToken cancellationToken)
         {
-            // 账号标识以手机号为主（自动注册账号的用户名即手机号），保留用户名兜底以兼容历史账号。
+            // 账号标识以邮箱为主（邮箱注册账号的用户名即邮箱）；保留手机号/用户名兜底以兼容历史账号。
             var identifier = request.Username.Trim();
-            var user = _userRepository.FindByPhone(identifier)
-                       ?? _userRepository.FindByUsername(identifier);
+            var normalizedEmail = identifier.ToLowerInvariant();
+            var user = (identifier.Contains('@') ? _userRepository.FindByEmail(normalizedEmail) : null)
+                       ?? _userRepository.FindByPhone(identifier)
+                       ?? _userRepository.FindByUsername(identifier)
+                       ?? _userRepository.FindByUsername(normalizedEmail);
             if (user is null || user.PasswordHash is null || !PasswordHasher.Verify(request.Password, user.PasswordHash))
             {
                 return Task.FromResult<LoginResult?>(null);

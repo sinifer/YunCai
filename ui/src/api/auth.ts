@@ -3,6 +3,8 @@ export interface UserInfo {
   username: string
   displayName: string
   phone?: string | null
+  email?: string | null
+  emailVerified?: boolean
   /** 是否已设置密码；手机验证码首次登录自动建号后为 false，需要先补设密码。 */
   hasPassword: boolean
   /** 系统管理员可管理登录账号（开户 / 停用 / 重置密码）。 */
@@ -72,6 +74,32 @@ export function sendSmsCode(phone: string): Promise<SmsCodeResponse> {
   })
 }
 
+/** 发送邮箱验证码；purpose=register（注册验证）/ reset（找回密码）。 */
+export function sendEmailCode(email: string, purpose: 'register' | 'reset'): Promise<SmsCodeResponse> {
+  return request<SmsCodeResponse>('/auth/email-code', {
+    method: 'POST',
+    body: JSON.stringify({ email, purpose }),
+  })
+}
+
+/** 已登录用户向待绑定邮箱发送验证码。 */
+export function sendBindEmailCode(token: string, email: string): Promise<SmsCodeResponse> {
+  return request<SmsCodeResponse>(
+    '/auth/bind-email-code',
+    { method: 'POST', body: JSON.stringify({ email }) },
+    token,
+  )
+}
+
+/** 已登录用户绑定/更换邮箱；验证通过后返回最新用户信息。 */
+export function bindEmail(token: string, email: string, code: string): Promise<UserInfo> {
+  return request<UserInfo>(
+    '/auth/email',
+    { method: 'PUT', body: JSON.stringify({ email, code }) },
+    token,
+  )
+}
+
 export function loginByPhone(phone: string, code: string): Promise<LoginResponse> {
   return request<LoginResponse>('/auth/login-by-phone', {
     method: 'POST',
@@ -87,11 +115,16 @@ export function verifyRegisterPassword(password: string): Promise<{ valid: boole
   })
 }
 
-/** 手机号 + 密码注册；需携带通过验证的 sinifer 登录密码，成功即返回登录令牌。 */
-export function register(phone: string, password: string, verifyPassword: string): Promise<LoginResponse> {
+/** 邮箱 + 邮箱验证码 + 密码注册；需携带通过验证的 sinifer 登录密码，成功即返回登录令牌。 */
+export function register(
+  email: string,
+  emailCode: string,
+  password: string,
+  verifyPassword: string,
+): Promise<LoginResponse> {
   return request<LoginResponse>('/auth/register', {
     method: 'POST',
-    body: JSON.stringify({ phone, password, verifyPassword }),
+    body: JSON.stringify({ email, emailCode, password, verifyPassword }),
   })
 }
 
@@ -130,10 +163,10 @@ export function updateDisplayName(token: string, displayName: string): Promise<L
   )
 }
 
-/** 忘记密码：手机验证码 + 新密码（未注册手机号同样返回成功，避免账号探测）。 */
-export function resetPassword(phone: string, code: string, newPassword: string): Promise<{ message: string }> {
+/** 忘记密码：邮箱验证码 + 新密码。 */
+export function resetPassword(email: string, code: string, newPassword: string): Promise<{ message: string }> {
   return request<{ message: string }>('/auth/reset-password', {
     method: 'POST',
-    body: JSON.stringify({ phone, code, newPassword }),
+    body: JSON.stringify({ email, code, newPassword }),
   })
 }

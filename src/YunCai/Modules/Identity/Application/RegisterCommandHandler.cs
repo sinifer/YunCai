@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using MediatR;
@@ -9,12 +8,13 @@ using YunCai.Modules.Identity.Infrastructure;
 namespace YunCai.Modules.Identity.Application
 {
     /// <summary>
-    /// 手机号 + 密码自助注册：用户名即手机号，注册成功直接签发令牌进入系统。
-    /// 与验证码首次登录自动建号的区别是不发短信、一步带密码。
+    /// 邮箱 + 邮箱验证码 + 密码自助注册：用户名即邮箱，邮箱验证通过后创建账号并直接签发令牌。
     /// </summary>
     public class RegisterCommand : IRequest<LoginResult>
     {
-        public string Phone { get; init; } = string.Empty;
+        public string Email { get; init; } = string.Empty;
+
+        public string EmailCode { get; init; } = string.Empty;
 
         public string Password { get; init; } = string.Empty;
 
@@ -23,48 +23,61 @@ namespace YunCai.Modules.Identity.Application
 
     public class RegisterCommandHandler : IRequestHandler<RegisterCommand, LoginResult>
     {
-        private static readonly Regex PhonePattern = new(@"^1\d{10}$", RegexOptions.Compiled);
-
         private readonly IUserRepository _userRepository;
         private readonly ITokenService _tokenService;
         private readonly ILoginAuditRecorder _loginAudit;
         private readonly RegisterGuardService _registerGuard;
+        private readonly EmailCodeService _emailCodes;
 
         public RegisterCommandHandler(
             IUserRepository userRepository,
             ITokenService tokenService,
             ILoginAuditRecorder loginAudit,
-            RegisterGuardService registerGuard)
+            RegisterGuardService registerGuard,
+            EmailCodeService emailCodes)
         {
             _userRepository = userRepository;
             _tokenService = tokenService;
             _loginAudit = loginAudit;
             _registerGuard = registerGuard;
+            _emailCodes = emailCodes;
         }
 
         public Task<LoginResult> Handle(RegisterCommand request, CancellationToken cancellationToken)
         {
             _registerGuard.ValidateOrThrow(request.VerifyPassword);
 
-            var phone = (request.Phone ?? string.Empty).Trim();
-            if (!PhonePattern.IsMatch(phone))
+            var email = EmailCodeService.NormalizeEmail(request.Email);
+            var password = PasswordPolicy.Validate(request.Password);
+            if (!_emailCodes.Verify(email, "register", request.EmailCode))
             {
-                throw new ArgumentException("手机号格式不正确。");
+                throw new ArgumentException("邮箱验证码无效或已过期。");
             }
 
-            var password = PasswordPolicy.Validate(request.Password);
-            if (_userRepository.FindByPhone(phone) is not null
-                || _userRepository.FindByUsername(phone) is not null)
+            if (_userRepository.FindByEmail(email) is not null
+                || _userRepository.FindByUsername(email) is not null)
             {
-                throw new ArgumentException("该手机号已注册。");
+                throw new ArgumentException("该邮箱已注册。");
+            }
+
+            var localPart = email[..email.IndexOf('@')];
+            if (localPart.Length == 0)
+            {
+                localPart = "用户";
+            }
+            if (localPart.Length > 30)
+            {
+                localPart = localPart[..30];
             }
 
             var user = new User
             {
                 Id = Guid.CreateVersion7().ToString("N"),
-                Username = phone,
-                DisplayName = $"用户{phone[^4..]}",
-                Phone = phone
+                Username = email,
+                DisplayName = localPart,
+                Email = email,
+                EmailVerifiedAt = DateTime.UtcNow,
+                Phone = null
             };
             user.SetPassword(PasswordHasher.Hash(password));
             user.RecordLogin();
@@ -77,8 +90,8 @@ namespace YunCai.Modules.Identity.Application
             }
             catch (DbUpdateException)
             {
-                // 并发注册同一手机号：唯一索引兜底，转成可读的业务提示。
-                throw new ArgumentException("该手机号已注册。");
+                // 并发注册同一邮箱：唯一索引兜底，转成可读的业务提示。
+                throw new ArgumentException("该邮箱已注册。");
             }
 
             var (token, expiresAt) = _tokenService.CreateToken(user);

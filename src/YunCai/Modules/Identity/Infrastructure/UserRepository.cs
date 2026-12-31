@@ -23,6 +23,11 @@ namespace YunCai.Modules.Identity.Infrastructure
             return _context.Users.SingleOrDefault(u => u.Phone == phone);
         }
 
+        public User? FindByEmail(string email)
+        {
+            return _context.Users.SingleOrDefault(u => u.Email == email);
+        }
+
         public User? FindById(string id)
         {
             return _context.Users.SingleOrDefault(u => u.Id == id);
@@ -42,7 +47,8 @@ namespace YunCai.Modules.Identity.Infrastructure
                 query = query.Where(u =>
                     EF.Functions.Like(u.Username, pattern)
                     || EF.Functions.Like(u.DisplayName, pattern)
-                    || (u.Phone != null && EF.Functions.Like(u.Phone, pattern)));
+                    || (u.Phone != null && EF.Functions.Like(u.Phone, pattern))
+                    || (u.Email != null && EF.Functions.Like(u.Email, pattern)));
             }
 
             return query.OrderBy(u => u.CreatedAt).ThenBy(u => u.Username).ToList();

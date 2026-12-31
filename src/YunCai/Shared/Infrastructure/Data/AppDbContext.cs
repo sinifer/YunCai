@@ -192,6 +192,8 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.Property(e => e.PasswordHash).HasColumnName("password_hash");
                 entity.Property(e => e.DisplayName).HasColumnName("display_name").HasMaxLength(100);
                 entity.Property(e => e.Phone).HasColumnName("phone").HasMaxLength(20);
+                entity.Property(e => e.Email).HasColumnName("email").HasMaxLength(100);
+                entity.Property(e => e.EmailVerifiedAt).HasColumnName("email_verified_at");
                 entity.Property(e => e.IsActive).HasColumnName("is_active").IsRequired();
                 entity.Property(e => e.IsSystemAdmin).HasColumnName("is_system_admin").IsRequired();
                 entity.Property(e => e.TokenVersion).HasColumnName("token_version").IsRequired();
@@ -202,6 +204,8 @@ namespace YunCai.SharedKernel.Infrastructure.Data
                 entity.HasIndex(e => e.Username).IsUnique();
                 // 手机号唯一；PostgreSQL 的唯一索引允许多个 NULL，历史账号不受影响。
                 entity.HasIndex(e => e.Phone).IsUnique();
+                // 邮箱统一小写存储，唯一索引允许多个 NULL；历史账号未绑定邮箱不受影响。
+                entity.HasIndex(e => e.Email).IsUnique();
             });
 
             modelBuilder.Entity<LoginLog>(entity =>

@@ -16,15 +16,25 @@ namespace YunCai.Modules.Identity.Api
     {
         private readonly IMediator _mediator;
         private readonly SmsCodeService _smsCodes;
+        private readonly EmailCodeService _emailCodes;
         private readonly StepUpService _stepUp;
         private readonly RegisterGuardService _registerGuard;
+        private readonly YunCai.Modules.Identity.Domain.IUserRepository _users;
 
-        public AuthController(IMediator mediator, SmsCodeService smsCodes, StepUpService stepUp, RegisterGuardService registerGuard)
+        public AuthController(
+            IMediator mediator,
+            SmsCodeService smsCodes,
+            EmailCodeService emailCodes,
+            StepUpService stepUp,
+            RegisterGuardService registerGuard,
+            YunCai.Modules.Identity.Domain.IUserRepository users)
         {
             _mediator = mediator;
             _smsCodes = smsCodes;
+            _emailCodes = emailCodes;
             _stepUp = stepUp;
             _registerGuard = registerGuard;
+            _users = users;
         }
 
         /// <summary>
@@ -70,6 +80,111 @@ namespace YunCai.Modules.Identity.Api
         }
 
         /// <summary>
+        /// 发送邮箱验证码：purpose=register（注册邮箱验证）/ reset（找回密码）。
+        /// </summary>
+        [HttpPost("email-code")]
+        [AllowAnonymous]
+        [EnableRateLimiting("email")]
+        public async Task<ActionResult<SendEmailCodeResult>> SendEmailCode(
+            [FromBody] SendEmailCodeRequest request,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                var email = EmailCodeService.NormalizeEmail(request.Email);
+                var purpose = (request.Purpose ?? "register").Trim().ToLowerInvariant();
+                if (purpose != "register" && purpose != "reset")
+                {
+                    throw new ArgumentException("验证码用途无效。");
+                }
+
+                var existing = _users.FindByEmail(email);
+                if (purpose == "register" && existing is not null)
+                {
+                    throw new ArgumentException("该邮箱已注册。");
+                }
+                if (purpose == "reset" && existing is null)
+                {
+                    throw new ArgumentException("该邮箱尚未注册。");
+                }
+
+                return Ok(await _emailCodes.SendAsync(
+                    email,
+                    purpose,
+                    HttpContext.Connection.RemoteIpAddress?.ToString(),
+                    cancellationToken));
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>已登录用户发送绑定邮箱验证码。</summary>
+        [HttpPost("bind-email-code")]
+        [Authorize]
+        [EnableRateLimiting("email")]
+        public async Task<ActionResult<SendEmailCodeResult>> SendBindEmailCode(
+            [FromBody] BindEmailCodeRequest request,
+            CancellationToken cancellationToken)
+        {
+            if (CurrentUserId is not { } id)
+            {
+                return Unauthorized();
+            }
+
+            try
+            {
+                var email = EmailCodeService.NormalizeEmail(request.Email);
+                var existing = _users.FindByEmail(email);
+                if (existing is not null && existing.Id != id)
+                {
+                    throw new ArgumentException("该邮箱已被其他账号使用。");
+                }
+
+                return Ok(await _emailCodes.SendAsync(
+                    email,
+                    "bind",
+                    HttpContext.Connection.RemoteIpAddress?.ToString(),
+                    cancellationToken));
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>已登录用户绑定/更换邮箱；验证邮箱验证码后保存。</summary>
+        [HttpPut("email")]
+        [Authorize]
+        [EnableRateLimiting("login")]
+        public async Task<ActionResult<UserDto>> BindEmail(
+            [FromBody] BindEmailRequest request,
+            CancellationToken cancellationToken)
+        {
+            if (CurrentUserId is not { } id)
+            {
+                return Unauthorized();
+            }
+
+            try
+            {
+                return Ok(await _mediator.Send(
+                    new BindEmailCommand
+                    {
+                        UserId = id,
+                        Email = request.Email,
+                        Code = request.Code
+                    },
+                    cancellationToken));
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        /// <summary>
         /// 手机号 + 验证码登录；手机号首次登录自动创建账号。
         /// </summary>
         [HttpPost("login-by-phone")]
@@ -99,7 +214,7 @@ namespace YunCai.Modules.Identity.Api
             {
                 var result = await _mediator.Send(request);
                 return result == null
-                    ? Unauthorized(new { message = "手机号或密码错误" })
+                    ? Unauthorized(new { message = "邮箱或密码错误" })
                     : Ok(result);
             }
             catch (ArgumentException ex)
@@ -123,7 +238,8 @@ namespace YunCai.Modules.Identity.Api
                 return Ok(await _mediator.Send(
                     new RegisterCommand
                     {
-                        Phone = request.Phone,
+                        Email = request.Email,
+                        EmailCode = request.EmailCode,
                         Password = request.Password,
                         VerifyPassword = request.VerifyPassword
                     },
@@ -202,7 +318,7 @@ namespace YunCai.Modules.Identity.Api
                 await _mediator.Send(
                     new ResetPasswordCommand
                     {
-                        Phone = request.Phone,
+                        Email = request.Email,
                         Code = request.Code,
                         NewPassword = request.NewPassword
                     },

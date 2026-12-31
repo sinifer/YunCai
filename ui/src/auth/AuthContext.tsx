@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
+  bindEmail as bindEmailApi,
   changePassword as changePasswordApi,
   fetchMe,
   login as loginApi,
@@ -24,10 +25,11 @@ interface AuthContextValue {
   needsPasswordSetup: boolean
   login: (username: string, password: string) => Promise<UserInfo>
   loginByPhone: (phone: string, code: string) => Promise<UserInfo>
-  register: (phone: string, password: string, verifyPassword: string) => Promise<UserInfo>
+  register: (email: string, emailCode: string, password: string, verifyPassword: string) => Promise<UserInfo>
   setPassword: (password: string) => Promise<UserInfo>
   changePassword: (currentPassword: string | null, newPassword: string) => Promise<UserInfo>
   updateDisplayName: (displayName: string) => Promise<UserInfo>
+  bindEmail: (email: string, code: string) => Promise<UserInfo>
   logout: () => void
 }
 
@@ -144,8 +146,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   const register = useCallback(
-    async (phone: string, password: string, verifyPassword: string) =>
-      applyLogin(await registerApi(phone, password, verifyPassword)),
+    async (email: string, emailCode: string, password: string, verifyPassword: string) =>
+      applyLogin(await registerApi(email, emailCode, password, verifyPassword)),
     [applyLogin],
   )
 
@@ -175,6 +177,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [token, applyLogin],
   )
 
+  const bindEmail = useCallback(
+    async (email: string, code: string) => {
+      if (!token) throw new Error('登录状态已失效，请重新登录')
+      const nextUser = await bindEmailApi(token, email, code)
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ token, user: nextUser } satisfies StoredAuth))
+      setUser(nextUser)
+      return nextUser
+    },
+    [token],
+  )
+
   const needsPasswordSetup = status === 'authenticated' && user?.hasPassword === false
 
   const value = useMemo<AuthContextValue>(
@@ -190,9 +203,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setPassword,
       changePassword,
       updateDisplayName,
+      bindEmail,
       logout,
     }),
-    [token, user, status, needsPasswordSetup, login, loginByPhone, register, setPassword, changePassword, updateDisplayName, logout],
+    [token, user, status, needsPasswordSetup, login, loginByPhone, register, setPassword, changePassword, updateDisplayName, bindEmail, logout],
   )
 
   return <AuthContext value={value}>{children}</AuthContext>

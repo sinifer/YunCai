@@ -1,10 +1,10 @@
-import { useCallback, useState } from "react";
-import { App, Button, Card, Input, Tag, Tooltip } from "antd";
+import { useCallback, useEffect, useState } from "react";
+import { App, Button, Card, Input, Modal, Tag, Tooltip } from "antd";
 import { CopyIcon, KeyIcon, HelpCircleIcon } from "tdesign-icons-react";
 import dayjs from "dayjs";
 
 import { useAuth } from "@/auth/AuthContext";
-import { fetchMe } from "@/api/auth";
+import { fetchMe, sendBindEmailCode } from "@/api/auth";
 import { ChangePasswordModal } from "@/components/auth/ChangePasswordModal";
 
 /* ------------------------------------------------------------------ */
@@ -53,10 +53,18 @@ function LoginRow({
     );
 }
 
+const EMAIL_RE = /^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$/;
+
 export default function ProfilePage() {
-    const { user, token, updateDisplayName } = useAuth();
+    const { user, token, updateDisplayName, bindEmail } = useAuth();
     const { message } = App.useApp();
     const [pwdOpen, setPwdOpen] = useState(false);
+    const [emailOpen, setEmailOpen] = useState(false);
+    const [emailDraft, setEmailDraft] = useState("");
+    const [emailCode, setEmailCode] = useState("");
+    const [sendingEmailCode, setSendingEmailCode] = useState(false);
+    const [emailSaving, setEmailSaving] = useState(false);
+    const [emailCountdown, setEmailCountdown] = useState(0);
     const [refreshing, setRefreshing] = useState(false);
     const [editingName, setEditingName] = useState(false);
     const [nameDraft, setNameDraft] = useState("");
@@ -84,6 +92,58 @@ export default function ProfilePage() {
             setNameSaving(false);
         }
     }, [nameDraft, updateDisplayName, message]);
+
+    useEffect(() => {
+        if (emailCountdown <= 0) return;
+        const t = window.setTimeout(() => setEmailCountdown((v) => v - 1), 1000);
+        return () => window.clearTimeout(t);
+    }, [emailCountdown]);
+
+    const openBindEmail = useCallback(() => {
+        setEmailDraft(user?.email ?? "");
+        setEmailCode("");
+        setEmailCountdown(0);
+        setEmailOpen(true);
+    }, [user?.email]);
+
+    const sendBindCode = useCallback(async () => {
+        if (!token) return;
+        if (!EMAIL_RE.test(emailDraft.trim())) {
+            message.warning("请输入正确的邮箱地址");
+            return;
+        }
+        setSendingEmailCode(true);
+        try {
+            const res = await sendBindEmailCode(token, emailDraft.trim());
+            setEmailCountdown(res.retrySeconds > 0 ? res.retrySeconds : 60);
+            message.success(res.message || "验证码已发送至邮箱");
+        } catch (err) {
+            message.error(err instanceof Error ? err.message : "验证码发送失败，请重试");
+        } finally {
+            setSendingEmailCode(false);
+        }
+    }, [token, emailDraft, message]);
+
+    const saveBindEmail = useCallback(async () => {
+        if (!EMAIL_RE.test(emailDraft.trim())) {
+            message.warning("请输入正确的邮箱地址");
+            return;
+        }
+        if (emailCode.trim().length !== 6) {
+            message.warning("请输入 6 位邮箱验证码");
+            return;
+        }
+        setEmailSaving(true);
+        try {
+            await bindEmail(emailDraft.trim(), emailCode.trim());
+            message.success("邮箱已绑定");
+            setEmailOpen(false);
+        } catch (err) {
+            message.error(err instanceof Error ? err.message : "绑定邮箱失败，请重试");
+        } finally {
+            setEmailSaving(false);
+        }
+    }, [emailDraft, emailCode, bindEmail, message]);
 
     const reload = useCallback(async () => {
         if (!token) return;
@@ -178,6 +238,7 @@ export default function ProfilePage() {
                             )}
                         </Field>
                         <Field label="身份">{user?.isSystemAdmin ? <Tag color="blue">系统管理员</Tag> : "普通用户"}</Field>
+                        <Field label="邮箱">{user?.email || "—"}</Field>
                         <Field label="手机号">{user?.phone || "—"}</Field>
                         <Field label="注册时间">{fmt(user?.createdAt)}</Field>
                         <Field label="最后登录">{fmt(user?.lastLoginAt)}</Field>
@@ -187,8 +248,26 @@ export default function ProfilePage() {
 
             {/* 登录方式 */}
             <Card variant="borderless" styles={{ header: { borderBottom: "none" } }} title={<span className="text-[15px] font-semibold">登录方式</span>}>
-                <p className="-mt-1 mb-2 text-[13px] text-(--muted-foreground)">账号支持以下登录方式，手机号即登录账号。</p>
-                <LoginRow name="手机号" desc="支持短信验证码登录" value={user?.phone || "未绑定"} />
+                <p className="-mt-1 mb-2 text-[13px] text-(--muted-foreground)">账号支持以下登录方式，邮箱即登录账号。</p>
+                <LoginRow
+                    name="邮箱"
+                    desc="支持邮箱密码登录与找回密码"
+                    value={
+                        user?.email ? (
+                            <>
+                                {user.email}
+                                {user.emailVerified && <Tag color="green">已验证</Tag>}
+                            </>
+                        ) : (
+                            "未绑定"
+                        )
+                    }
+                    action={
+                        <Button type="link" size="small" className="px-0" onClick={openBindEmail}>
+                            {user?.email ? "更换邮箱" : "绑定邮箱"}
+                        </Button>
+                    }
+                />
                 <LoginRow
                     name="密码"
                     desc="支持账号密码登录"
@@ -202,6 +281,47 @@ export default function ProfilePage() {
             </Card>
 
             <ChangePasswordModal open={pwdOpen} onClose={() => setPwdOpen(false)} />
+
+            <Modal
+                open={emailOpen}
+                title={user?.email ? "更换邮箱" : "绑定邮箱"}
+                okText="保存"
+                cancelText="取消"
+                confirmLoading={emailSaving}
+                onOk={() => void saveBindEmail()}
+                onCancel={() => {
+                    if (emailSaving) return;
+                    setEmailOpen(false);
+                }}
+            >
+                <p className="mb-3 text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+                    验证码将发送至该邮箱，验证通过后可用于邮箱登录与找回密码。
+                </p>
+                <Input
+                    value={emailDraft}
+                    onChange={(e) => setEmailDraft(e.target.value)}
+                    type="email"
+                    maxLength={100}
+                    placeholder="请输入邮箱"
+                    autoComplete="email"
+                />
+                <div className="mt-3 flex items-center gap-2">
+                    <Input
+                        value={emailCode}
+                        onChange={(e) => setEmailCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                        inputMode="numeric"
+                        maxLength={6}
+                        placeholder="邮箱验证码"
+                    />
+                    <Button
+                        onClick={() => void sendBindCode()}
+                        loading={sendingEmailCode}
+                        disabled={emailCountdown > 0 || !EMAIL_RE.test(emailDraft.trim())}
+                    >
+                        {emailCountdown > 0 ? `${emailCountdown}s 后重发` : "获取验证码"}
+                    </Button>
+                </div>
+            </Modal>
         </div>
     );
 }

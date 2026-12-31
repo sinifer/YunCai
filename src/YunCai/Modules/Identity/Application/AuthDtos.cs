@@ -26,6 +26,8 @@ namespace YunCai.Modules.Identity.Application
         public required string Username { get; init; }
         public required string DisplayName { get; init; }
         public string? Phone { get; init; }
+        public string? Email { get; init; }
+        public bool EmailVerified { get; init; }
 
         /// <summary>是否已设置登录密码；手机号首次登录自动建号后为 false，前端据此弹出设密流程。</summary>
         public bool HasPassword { get; init; }
@@ -45,6 +47,8 @@ namespace YunCai.Modules.Identity.Application
             Username = user.Username,
             DisplayName = user.DisplayName,
             Phone = user.Phone,
+            Email = user.Email,
+            EmailVerified = !string.IsNullOrEmpty(user.Email) && user.EmailVerifiedAt is not null,
             HasPassword = !string.IsNullOrEmpty(user.PasswordHash),
             IsSystemAdmin = user.IsSystemAdmin,
             IsActive = user.IsActive,
@@ -53,11 +57,14 @@ namespace YunCai.Modules.Identity.Application
         };
     }
 
-    /// <summary>手机号 + 密码自助注册；确认密码由前端校验，后端只收手机号与密码。</summary>
+    /// <summary>邮箱 + 邮箱验证码 + 密码自助注册；确认密码由前端校验。</summary>
     public class RegisterRequest
     {
         [Required]
-        public string Phone { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+
+        [Required]
+        public string EmailCode { get; set; } = string.Empty;
 
         [Required]
         public string Password { get; set; } = string.Empty;
@@ -86,10 +93,10 @@ namespace YunCai.Modules.Identity.Application
         public string DisplayName { get; set; } = string.Empty;
     }
 
-    /// <summary>通过手机验证码重置密码（忘记密码）。</summary>
+    /// <summary>通过邮箱验证码重置密码（忘记密码）。</summary>
     public class ResetPasswordRequest
     {
-        public string Phone { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
 
         public string Code { get; set; } = string.Empty;
 
@@ -119,6 +126,41 @@ namespace YunCai.Modules.Identity.Application
     public class SendSmsCodeRequest
     {
         public string Phone { get; set; } = string.Empty;
+    }
+
+    /// <summary>发送邮箱验证码请求；purpose：register（注册）/ reset（找回密码）。</summary>
+    public class SendEmailCodeRequest
+    {
+        [Required]
+        public string Email { get; set; } = string.Empty;
+
+        public string Purpose { get; set; } = "register";
+    }
+
+    /// <summary>邮箱验证码发送结果；模拟通道会回显 debugCode 方便本地开发。</summary>
+    public class SendEmailCodeResult
+    {
+        public bool Success { get; init; }
+        public int RetrySeconds { get; init; }
+        public string Message { get; init; } = string.Empty;
+        public string? DebugCode { get; init; }
+    }
+
+    /// <summary>已登录用户发送绑定邮箱验证码请求。</summary>
+    public class BindEmailCodeRequest
+    {
+        [Required]
+        public string Email { get; set; } = string.Empty;
+    }
+
+    /// <summary>已登录用户绑定/更换邮箱请求。</summary>
+    public class BindEmailRequest
+    {
+        [Required]
+        public string Email { get; set; } = string.Empty;
+
+        [Required]
+        public string Code { get; set; } = string.Empty;
     }
 
     /// <summary>发送结果；模拟通道会通过 DebugCode 回显验证码，方便本地开发登录。</summary>

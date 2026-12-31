@@ -184,13 +184,10 @@ namespace YunCai.Modules.Identity.Application
         }
     }
 
-    /// <summary>
-    /// 忘记密码：手机验证码校验通过后重置密码。手机号不存在时同样返回成功，
-    /// 避免把「该手机号是否注册」暴露给未登录调用方。
-    /// </summary>
+    /// <summary>忘记密码：邮箱验证码校验通过后重置密码。</summary>
     public class ResetPasswordCommand : IRequest
     {
-        public string Phone { get; init; } = string.Empty;
+        public string Email { get; init; } = string.Empty;
         public string Code { get; init; } = string.Empty;
         public string NewPassword { get; init; } = string.Empty;
     }
@@ -198,28 +195,27 @@ namespace YunCai.Modules.Identity.Application
     public class ResetPasswordCommandHandler : IRequestHandler<ResetPasswordCommand>
     {
         private readonly IUserRepository _userRepository;
-        private readonly SmsCodeService _smsCodes;
+        private readonly EmailCodeService _emailCodes;
 
-        public ResetPasswordCommandHandler(IUserRepository userRepository, SmsCodeService smsCodes)
+        public ResetPasswordCommandHandler(IUserRepository userRepository, EmailCodeService emailCodes)
         {
             _userRepository = userRepository;
-            _smsCodes = smsCodes;
+            _emailCodes = emailCodes;
         }
 
         public Task Handle(ResetPasswordCommand request, CancellationToken cancellationToken)
         {
             var password = PasswordPolicy.Validate(request.NewPassword);
-            var phone = (request.Phone ?? string.Empty).Trim();
-            if (!_smsCodes.Verify(phone, request.Code))
+            var email = EmailCodeService.NormalizeEmail(request.Email);
+            if (!_emailCodes.Verify(email, "reset", request.Code))
             {
-                throw new ArgumentException("验证码无效或已过期。");
+                throw new ArgumentException("邮箱验证码无效或已过期。");
             }
 
-            var user = _userRepository.FindByPhone(phone);
+            var user = _userRepository.FindByEmail(email);
             if (user is null)
             {
-                // 重置是「找回已有账号」：手机号没注册就该明确告知，不能静默返回成功骗用户。
-                throw new ArgumentException("该手机号尚未注册。");
+                throw new ArgumentException("该邮箱尚未注册。");
             }
 
             if (!user.IsActive)
@@ -230,6 +226,47 @@ namespace YunCai.Modules.Identity.Application
             user.SetPassword(PasswordHasher.Hash(password));
             _userRepository.SaveChanges();
             return Task.CompletedTask;
+        }
+    }
+
+    /// <summary>已登录用户绑定/更换邮箱（需先通过发送到目标邮箱的验证码校验）。</summary>
+    public class BindEmailCommand : IRequest<UserDto>
+    {
+        public string UserId { get; init; } = string.Empty;
+        public string Email { get; init; } = string.Empty;
+        public string Code { get; init; } = string.Empty;
+    }
+
+    public class BindEmailCommandHandler : IRequestHandler<BindEmailCommand, UserDto>
+    {
+        private readonly IUserRepository _userRepository;
+        private readonly EmailCodeService _emailCodes;
+
+        public BindEmailCommandHandler(IUserRepository userRepository, EmailCodeService emailCodes)
+        {
+            _userRepository = userRepository;
+            _emailCodes = emailCodes;
+        }
+
+        public Task<UserDto> Handle(BindEmailCommand request, CancellationToken cancellationToken)
+        {
+            var email = EmailCodeService.NormalizeEmail(request.Email);
+            if (!_emailCodes.Verify(email, "bind", request.Code))
+            {
+                throw new ArgumentException("邮箱验证码无效或已过期。");
+            }
+
+            var user = _userRepository.FindById(request.UserId)
+                       ?? throw new ArgumentException("用户不存在。");
+            var existing = _userRepository.FindByEmail(email);
+            if (existing is not null && existing.Id != user.Id)
+            {
+                throw new ArgumentException("该邮箱已被其他账号使用。");
+            }
+
+            user.BindEmail(email);
+            _userRepository.SaveChanges();
+            return Task.FromResult(UserDto.From(user));
         }
     }
 }

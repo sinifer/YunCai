@@ -7,6 +7,15 @@ services:
     environment:
       # 注册门禁：必须校验该账号（默认 sinifer）的登录密码才能注册/首次自动建号
       YunCai__RegisterVerifyUsername: ${YUNCAI_REGISTER_VERIFY_USERNAME:-sinifer}
+      # 邮箱验证码 SMTP 通道（SMTP 凭据只放 56 .env，不入库）
+      YunCai__Email__Provider: ${YUNCAI_EMAIL_PROVIDER:-}
+      YunCai__Email__Host: ${YUNCAI_SMTP_HOST:-}
+      YunCai__Email__Port: ${YUNCAI_SMTP_PORT:-587}
+      YunCai__Email__UseStartTls: ${YUNCAI_SMTP_USE_STARTTLS:-true}
+      YunCai__Email__Username: ${YUNCAI_SMTP_USERNAME:-}
+      YunCai__Email__Password: ${YUNCAI_SMTP_PASSWORD:-}
+      YunCai__Email__FromAddress: ${YUNCAI_SMTP_FROM_ADDRESS:-noreply@imsg.nl}
+      YunCai__Email__FromName: ${YUNCAI_SMTP_FROM_NAME:-账本}
     mem_limit: 2048m
   db:
     mem_limit: 2048m

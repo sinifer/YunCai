@@ -17,6 +17,12 @@ namespace YunCai.Modules.Identity.Domain
         /// <summary>手机号；手机验证码首次登录自动建号时写入，历史账号可为空。</summary>
         public string? Phone { get; set; }
 
+        /// <summary>邮箱（统一小写）；邮箱注册或绑定时写入，用于邮箱登录与找回密码。</summary>
+        public string? Email { get; set; }
+
+        /// <summary>邮箱验证时间；通过邮件验证码验证后写入。</summary>
+        public DateTime? EmailVerifiedAt { get; set; }
+
         /// <summary>是否启用；停用后登录与已签发的令牌同时失效。</summary>
         public bool IsActive { get; private set; } = true;
 
@@ -82,6 +88,14 @@ namespace YunCai.Modules.Identity.Domain
             UpdatedAt = DateTime.UtcNow;
         }
 
+        /// <summary>绑定/更换已验证邮箱；不吊销会话（邮箱不在 JWT claims 中）。</summary>
+        public void BindEmail(string email)
+        {
+            Email = email.Trim().ToLowerInvariant();
+            EmailVerifiedAt = DateTime.UtcNow;
+            UpdatedAt = DateTime.UtcNow;
+        }
+
         /// <summary>用户自助修改昵称：只动显示名，不吊销会话（displayName 已签进令牌，调用方需换发新令牌）。</summary>
         public void Rename(string displayName)
         {
@@ -130,6 +144,7 @@ namespace YunCai.Modules.Identity.Domain
     {
         User? FindByUsername(string username);
         User? FindByPhone(string phone);
+        User? FindByEmail(string email);
         User? FindById(string id);
         /// <summary>只读异步查询，供令牌校验等高并发路径使用，避免同步阻塞线程池。返回不跟踪实体。</summary>
         Task<User?> FindByIdAsync(string id, CancellationToken cancellationToken = default);

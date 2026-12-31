@@ -106,6 +106,7 @@ builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection("Jwt"));
 builder.Services.AddScoped<YunCai.Modules.Identity.Domain.IUserRepository, YunCai.Modules.Identity.Infrastructure.UserRepository>();
 builder.Services.AddScoped<YunCai.Modules.Identity.Application.ILoginAuditRecorder, YunCai.Modules.Identity.Infrastructure.LoginAuditRecorder>();
 builder.Services.AddScoped<YunCai.Modules.Identity.Application.UserAdminService>();
+builder.Services.AddScoped<YunCai.Modules.Identity.Application.RegisterGuardService>();
 
 // 手机验证码登录：验证码存进程内存缓存；本地开发走模拟通道（验证码写日志并在响应里回显），
 // 其他环境在没有接入真实短信通道前一律拒绝发送，避免误以为短信已发出。
@@ -415,6 +416,16 @@ builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.AddPolicy("login", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(5),
+                QueueLimit = 0
+            }));
+    // 注册密码验证单独限流，防止对 sinifer 账号密码枚举。
+    options.AddPolicy("register-verify", httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(
             partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             factory: _ => new FixedWindowRateLimiterOptions

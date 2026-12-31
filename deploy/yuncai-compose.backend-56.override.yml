@@ -4,6 +4,9 @@ services:
   api:
     ports:
       - "10.66.0.1:8080:8080"
+    environment:
+      # 注册门禁：必须校验该账号（默认 sinifer）的登录密码才能注册/首次自动建号
+      YunCai__RegisterVerifyUsername: ${YUNCAI_REGISTER_VERIFY_USERNAME:-sinifer}
     mem_limit: 2048m
   db:
     mem_limit: 2048m

@@ -61,6 +61,15 @@ namespace YunCai.Modules.Identity.Application
 
         [Required]
         public string Password { get; set; } = string.Empty;
+
+        /// <summary>注册验证密码：必须是 sinifer 账号的登录密码。</summary>
+        public string? VerifyPassword { get; set; }
+    }
+
+    public class VerifyRegisterPasswordRequest
+    {
+        [Required]
+        public string Password { get; set; } = string.Empty;
     }
 
     /// <summary>已登录用户修改密码（需要校验当前密码）。</summary>
@@ -129,5 +138,8 @@ namespace YunCai.Modules.Identity.Application
 
         [Required]
         public string Code { get; set; } = string.Empty;
+
+        /// <summary>未注册手机号首次自动建号时同样需要校验注册验证密码。</summary>
+        public string? VerifyPassword { get; set; }
     }
 }

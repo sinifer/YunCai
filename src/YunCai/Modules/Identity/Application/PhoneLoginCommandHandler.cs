@@ -17,17 +17,20 @@ namespace YunCai.Modules.Identity.Application
         private readonly ITokenService _tokenService;
         private readonly SmsCodeService _smsCodes;
         private readonly ILoginAuditRecorder _loginAudit;
+        private readonly RegisterGuardService _registerGuard;
 
         public PhoneLoginCommandHandler(
             IUserRepository userRepository,
             ITokenService tokenService,
             SmsCodeService smsCodes,
-            ILoginAuditRecorder loginAudit)
+            ILoginAuditRecorder loginAudit,
+            RegisterGuardService registerGuard)
         {
             _userRepository = userRepository;
             _tokenService = tokenService;
             _smsCodes = smsCodes;
             _loginAudit = loginAudit;
+            _registerGuard = registerGuard;
         }
 
         public Task<LoginResult?> Handle(PhoneLoginCommand request, CancellationToken cancellationToken)
@@ -38,7 +41,14 @@ namespace YunCai.Modules.Identity.Application
                 throw new ArgumentException("验证码无效或已过期。");
             }
 
-            var user = _userRepository.FindByPhone(phone) ?? CreateUser(phone);
+            var user = _userRepository.FindByPhone(phone);
+
+            if (user is null)
+            {
+                // 未注册手机号首次自动建号同样必须先通过 sinifer 密码门禁，防止绕过注册校验。
+                _registerGuard.ValidateOrThrow(request.VerifyPassword);
+                user = CreateUser(phone);
+            }
             if (!user.IsActive)
             {
                 throw new ArgumentException("账号已停用，请联系系统管理员。");

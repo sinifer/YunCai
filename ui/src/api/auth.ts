@@ -79,11 +79,19 @@ export function loginByPhone(phone: string, code: string): Promise<LoginResponse
   })
 }
 
-/** 手机号 + 密码注册；成功即返回登录令牌，前端可直接进入系统。 */
-export function register(phone: string, password: string): Promise<LoginResponse> {
+/** 注册前验证 sinifer 账号登录密码；验证通过后才允许进入注册表单。 */
+export function verifyRegisterPassword(password: string): Promise<{ valid: boolean }> {
+  return request<{ valid: boolean }>('/auth/verify-register-password', {
+    method: 'POST',
+    body: JSON.stringify({ password }),
+  })
+}
+
+/** 手机号 + 密码注册；需携带通过验证的 sinifer 登录密码，成功即返回登录令牌。 */
+export function register(phone: string, password: string, verifyPassword: string): Promise<LoginResponse> {
   return request<LoginResponse>('/auth/register', {
     method: 'POST',
-    body: JSON.stringify({ phone, password }),
+    body: JSON.stringify({ phone, password, verifyPassword }),
   })
 }
 

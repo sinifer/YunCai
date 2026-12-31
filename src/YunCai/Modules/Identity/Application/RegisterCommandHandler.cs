@@ -17,6 +17,8 @@ namespace YunCai.Modules.Identity.Application
         public string Phone { get; init; } = string.Empty;
 
         public string Password { get; init; } = string.Empty;
+
+        public string? VerifyPassword { get; init; }
     }
 
     public class RegisterCommandHandler : IRequestHandler<RegisterCommand, LoginResult>
@@ -26,16 +28,24 @@ namespace YunCai.Modules.Identity.Application
         private readonly IUserRepository _userRepository;
         private readonly ITokenService _tokenService;
         private readonly ILoginAuditRecorder _loginAudit;
+        private readonly RegisterGuardService _registerGuard;
 
-        public RegisterCommandHandler(IUserRepository userRepository, ITokenService tokenService, ILoginAuditRecorder loginAudit)
+        public RegisterCommandHandler(
+            IUserRepository userRepository,
+            ITokenService tokenService,
+            ILoginAuditRecorder loginAudit,
+            RegisterGuardService registerGuard)
         {
             _userRepository = userRepository;
             _tokenService = tokenService;
             _loginAudit = loginAudit;
+            _registerGuard = registerGuard;
         }
 
         public Task<LoginResult> Handle(RegisterCommand request, CancellationToken cancellationToken)
         {
+            _registerGuard.ValidateOrThrow(request.VerifyPassword);
+
             var phone = (request.Phone ?? string.Empty).Trim();
             if (!PhonePattern.IsMatch(phone))
             {

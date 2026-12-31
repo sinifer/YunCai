@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { App, Button, Input, Segmented } from "antd";
+import { App, Button, Input, Modal, Segmented } from "antd";
 import type { InputRef } from "antd";
 import { Link, useLocation, useNavigate } from "react-router";
 import {
@@ -14,7 +14,7 @@ import {
     LogoWechatStrokeIcon,
 } from "tdesign-icons-react";
 
-import { resetPassword, sendSmsCode } from "@/api/auth";
+import { resetPassword, sendSmsCode, verifyRegisterPassword as verifyRegisterPasswordApi } from "@/api/auth";
 import { useAuth } from "@/auth/AuthContext";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import { getSiteConfig } from "@/lib/site-config";
@@ -99,6 +99,11 @@ export default function LoginPage() {
   const [code, setCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [verifiedRegisterPassword, setVerifiedRegisterPassword] = useState("");
+  const [verifyModalOpen, setVerifyModalOpen] = useState(false);
+  const [verifyPasswordInput, setVerifyPasswordInput] = useState("");
+  const [verifyError, setVerifyError] = useState<string | null>(null);
+  const [verifyingPassword, setVerifyingPassword] = useState(false);
   const [showPwd, setShowPwd] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hint, setHint] = useState<string | null>(null);
@@ -116,13 +121,15 @@ export default function LoginPage() {
     phoneValid && code.trim().length === 6 && newPassword.length >= 8 && confirmPassword.length > 0;
   const canSubmit =
     !submitting &&
-    (step === "set-password" || step === "register"
+    (step === "set-password"
       ? newPassword.length >= 8 && confirmPassword.length > 0
-      : step === "reset-password"
-        ? resetReady
-        : mode === "password"
-          ? phoneValid && password.length > 0
-          : phoneValid && code.trim().length === 6);
+      : step === "register"
+        ? newPassword.length >= 8 && confirmPassword.length > 0 && verifiedRegisterPassword.length > 0
+        : step === "reset-password"
+          ? resetReady
+          : mode === "password"
+            ? phoneValid && password.length > 0
+            : phoneValid && code.trim().length === 6);
 
   // 挂载时重置表单并聚焦当前步骤的第一个输入框。
   // needsPasswordSetup 变化时也要重跑：验证码首次登录成功后立刻切到设置密码步骤。
@@ -171,6 +178,9 @@ export default function LoginPage() {
     setNewPassword("");
     setConfirmPassword("");
     setCode("");
+    if (next !== "register") {
+      setVerifiedRegisterPassword("");
+    }
     window.setTimeout(
       () => (next === "reset-password" || next === "register" ? phoneRef : newPwdRef).current?.focus(),
       0,
@@ -257,8 +267,40 @@ export default function LoginPage() {
     }
   }
 
+  function openRegisterVerifyModal() {
+    setVerifyPasswordInput("");
+    setVerifyError(null);
+    setVerifyModalOpen(true);
+  }
+
+  async function handleVerifyRegisterPassword() {
+    if (verifyingPassword) return;
+    if (!verifyPasswordInput) {
+      setVerifyError("请输入 sinifer 账号的登录密码");
+      return;
+    }
+    setVerifyError(null);
+    setVerifyingPassword(true);
+    try {
+      await verifyRegisterPasswordApi(verifyPasswordInput);
+      setVerifiedRegisterPassword(verifyPasswordInput);
+      setVerifyModalOpen(false);
+      setVerifyPasswordInput("");
+      enterStep("register");
+    } catch (err) {
+      setVerifyError(err instanceof Error ? err.message : "验证密码不正确");
+    } finally {
+      setVerifyingPassword(false);
+    }
+  }
+
   async function handleRegisterSubmit() {
     if (!canSubmit) return;
+    if (!verifiedRegisterPassword) {
+      setError("请先验证 sinifer 账号的登录密码");
+      openRegisterVerifyModal();
+      return;
+    }
     if (newPassword.length < 8) {
       setError("密码至少 8 位");
       return;
@@ -270,11 +312,18 @@ export default function LoginPage() {
     setError(null);
     setSubmitting(true);
     try {
-      await register(phone.trim(), newPassword);
+      await register(phone.trim(), newPassword, verifiedRegisterPassword);
+      setVerifiedRegisterPassword("");
       goAfterLogin();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "注册失败，请重试");
+      const text = err instanceof Error ? err.message : "注册失败，请重试";
+      setError(text);
       setSubmitting(false);
+      if (text.includes("验证密码")) {
+        setVerifiedRegisterPassword("");
+        openRegisterVerifyModal();
+        return;
+      }
       phoneRef.current?.focus();
     }
   }
@@ -391,6 +440,12 @@ export default function LoginPage() {
         {step === "reset-password" && (
           <p className="mt-3 text-center text-[12.5px] font-normal" style={{ color: C.sub }}>
             通过注册手机号的短信验证码重置登录密码
+          </p>
+        )}
+
+        {step === "register" && (
+          <p className="mt-3 text-center text-[12.5px] font-normal" style={{ color: C.sub }}>
+            已通过 sinifer 账号密码验证，请填写手机号与登录密码
           </p>
         )}
 
@@ -702,7 +757,7 @@ export default function LoginPage() {
               size="small"
               className="!h-auto !p-0 !text-[12.5px] !font-normal"
               style={{ color: C.brand }}
-              onClick={() => enterStep("register")}
+              onClick={openRegisterVerifyModal}
             >
               立即注册
             </Button>
@@ -785,6 +840,42 @@ export default function LoginPage() {
         )}
         </div>
       </main>
+
+      <Modal
+        open={verifyModalOpen}
+        title="验证注册密码"
+        okText="确认"
+        cancelText="取消"
+        confirmLoading={verifyingPassword}
+        onOk={() => void handleVerifyRegisterPassword()}
+        onCancel={() => {
+          if (verifyingPassword) return;
+          setVerifyModalOpen(false);
+          setVerifyPasswordInput("");
+          setVerifyError(null);
+        }}
+      >
+        <p className="mb-3 text-[13px] font-normal" style={{ color: C.sub }}>
+          请输入 sinifer 账号的登录密码，验证通过后才能注册新账号。
+        </p>
+        <Input.Password
+          variant="filled"
+          className={INPUT_CLASS}
+          style={{ background: C.field, color: C.ink }}
+          value={verifyPasswordInput}
+          onChange={(e) => setVerifyPasswordInput(e.target.value)}
+          autoComplete="current-password"
+          maxLength={128}
+          placeholder="请输入 sinifer 登录密码"
+          onPressEnter={() => void handleVerifyRegisterPassword()}
+          autoFocus
+        />
+        {verifyError && (
+          <p className="mt-2 text-[12.5px] font-normal" style={{ color: C.danger }}>
+            {verifyError}
+          </p>
+        )}
+      </Modal>
 
       {/* 页脚备案号：按国内法规展示 ICP 备案号并链接工信部备案系统；icp 留空则隐藏。 */}
       {icp && (

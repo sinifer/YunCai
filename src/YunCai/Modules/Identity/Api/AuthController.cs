@@ -17,12 +17,33 @@ namespace YunCai.Modules.Identity.Api
         private readonly IMediator _mediator;
         private readonly SmsCodeService _smsCodes;
         private readonly StepUpService _stepUp;
+        private readonly RegisterGuardService _registerGuard;
 
-        public AuthController(IMediator mediator, SmsCodeService smsCodes, StepUpService stepUp)
+        public AuthController(IMediator mediator, SmsCodeService smsCodes, StepUpService stepUp, RegisterGuardService registerGuard)
         {
             _mediator = mediator;
             _smsCodes = smsCodes;
             _stepUp = stepUp;
+            _registerGuard = registerGuard;
+        }
+
+        /// <summary>
+        /// 注册前验证 sinifer 账号登录密码；验证通过后前端才允许进入注册表单。
+        /// </summary>
+        [HttpPost("verify-register-password")]
+        [AllowAnonymous]
+        [EnableRateLimiting("register-verify")]
+        public ActionResult VerifyRegisterPassword([FromBody] VerifyRegisterPasswordRequest request)
+        {
+            try
+            {
+                _registerGuard.ValidateOrThrow(request.Password);
+                return Ok(new { valid = true });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
         }
 
         /// <summary>
@@ -100,7 +121,12 @@ namespace YunCai.Modules.Identity.Api
             try
             {
                 return Ok(await _mediator.Send(
-                    new RegisterCommand { Phone = request.Phone, Password = request.Password },
+                    new RegisterCommand
+                    {
+                        Phone = request.Phone,
+                        Password = request.Password,
+                        VerifyPassword = request.VerifyPassword
+                    },
                     cancellationToken));
             }
             catch (ArgumentException ex)

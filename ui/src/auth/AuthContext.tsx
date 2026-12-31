@@ -24,7 +24,7 @@ interface AuthContextValue {
   needsPasswordSetup: boolean
   login: (username: string, password: string) => Promise<UserInfo>
   loginByPhone: (phone: string, code: string) => Promise<UserInfo>
-  register: (phone: string, password: string) => Promise<UserInfo>
+  register: (phone: string, password: string, verifyPassword: string) => Promise<UserInfo>
   setPassword: (password: string) => Promise<UserInfo>
   changePassword: (currentPassword: string | null, newPassword: string) => Promise<UserInfo>
   updateDisplayName: (displayName: string) => Promise<UserInfo>
@@ -144,7 +144,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   const register = useCallback(
-    async (phone: string, password: string) => applyLogin(await registerApi(phone, password)),
+    async (phone: string, password: string, verifyPassword: string) =>
+      applyLogin(await registerApi(phone, password, verifyPassword)),
     [applyLogin],
   )
 

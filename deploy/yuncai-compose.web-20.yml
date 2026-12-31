@@ -1,0 +1,13 @@
+# 20 前端入口容器：只跑 web（nginx 静态站 + /api 反代到 56 WireGuard 地址）
+services:
+  web:
+    image: yuncai-web:${YUNCAI_IMAGE_TAG}
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      YUNCAI_SHOW_OFFICIAL_SITE: ${YUNCAI_SHOW_OFFICIAL_SITE:-false}
+      YUNCAI_FEEDBACK_GITEE_URL: ${YUNCAI_FEEDBACK_GITEE_URL-}
+      YUNCAI_FEEDBACK_GITHUB_URL: ${YUNCAI_FEEDBACK_GITHUB_URL-}
+      YUNCAI_ICP: ${YUNCAI_ICP-}
+    volumes:
+      - ./web-20-nginx.conf:/etc/nginx/conf.d/default.conf:ro

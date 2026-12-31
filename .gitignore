@@ -38,8 +38,7 @@ appsettings.Development.json
 !appsettings.Development.example.json
 appsettings.Local.json
 
-# 部署配置整体不入库（含集群清单、真实实例域名/命名空间等环境相关信息）
-deploy/
+# 部署配置：custom 分支纳入 deploy/ 脚本入库（不含 .env 等机密）
 
 # 财务数据导出件（含真实账套/凭证数据，切勿提交）
 *.xls

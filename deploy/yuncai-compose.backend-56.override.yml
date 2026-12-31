@@ -1,0 +1,11 @@
+# 56 后端全栈覆盖配置（与仓库根目录 docker-compose.yml 叠加使用）
+# API 只监听 WireGuard 内网 IP，20 的 web 容器经 WireGuard 访问；不暴露到公网。
+services:
+  api:
+    ports:
+      - "10.66.0.1:8080:8080"
+    mem_limit: 2048m
+  db:
+    mem_limit: 2048m
+  tax:
+    mem_limit: 4096m

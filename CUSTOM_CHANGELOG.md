@@ -45,3 +45,14 @@
 - **构建部署**：56 执行 `bash deploy/yuncai-build-on-56.sh all` 生成 tag `20261231-042432-f2f7138`（api/web/tax）；`bash deploy/yuncai-deploy-on-56.sh 20261231-042432-f2f7138` 完成 56 后端部署（migrate Exited 0、api/tax Up、health Healthy）；20 执行 `bash yuncai-deploy-web-20.sh 20261231-042432-f2f7138` 完成前端更新。
 - **验收**：`https://zb.imsg.nl/` → 302 `/login` → 200；部署产物 JS 含「验证注册密码」「请输入 sinifer 账号的登录密码」；`POST /api/Auth/register` 未传 `verifyPassword` 返回 400「请输入注册验证密码。」，传错返回 400「验证密码不正确。」；`POST /api/Auth/verify-register-password` 传错返回 400；`/api/health` Healthy；数据库 `sinifer` 账号（phone `13750016085`）存在、启用且已设置密码哈希。
 - **commit**：`f2f7138`（已推送 `origin/custom`）。
+
+## 2026-12-31 · 基线 v1.9.12 · 迭代 6：品牌更名为「账本」、登录页清理与 CoreCode 生成新 logo
+
+- **feat(brand)**：
+  - 登录页注册验证弹框文案去掉 `sinifer` 字样：说明改为「请输入登录密码，验证通过后才能注册新账号。」，占位符改为「请输入登录密码」，空值提示改为「请输入登录密码」，注册步骤提示改为「已通过密码验证，请填写手机号与登录密码」；后端仍校验 sinifer 账号密码。
+  - 删除登录页「登录即表示已阅读并同意 用户服务协议 和 隐私政策」整段（不再使用 `Link`），删除右上角 GitHub 入口（`LogoGithubFilledIcon` 与 GitHub 链接；官方站点模式下仅保留品牌与「返回官网」）。
+  - 标题与 logo 品牌文字由「云财」改为「账本」：`ui/index.html` `<title>账本</title>`；`BrandLogo.tsx` 的 `BrandLockup` 中文名改「账本」、英文 `YUNCAI` 改 `ZHANGBEN`；登录页顶部/卡片、协议页顶部品牌文字均改为「账本」。
+- **logo 生成与替换**：按「账本」含义编写提示词（极简扁平矢量 App 图标、透明背景、1:1、圆角方形徽标占画面约 88%、品牌蓝 #273CF3 底、居中白色账本图形含三条横线与右下书签、无文字/字母/中文/数字/渐变/阴影/纹理，26–36px 清晰可辨），在 CoreCode 创作台（`https://canvas.corecode.live/create?session=a5d82a75-94cf-4cce-8f73-c5163a06a3e4`，模型 `gpt-image-2.5-flare`，比例 1:1、1 张、透明背景）生成 1024×1024 PNG（原图 314,967 字节，保存到 `D:\hostdare_bt\_work\yuncai_logo\accounting_logo_raw.png`）；裁剪透明边距并缩放为 `ui/src/assets/logo-zhangben.png`（256×256 RGBA）与 `ui/public/favicon.png`（64×64）；`BrandLogo.tsx` 改为直接渲染该 PNG（保留 BrandMark/BrandLockup/BrandLogo 导出兼容），`ui/index.html` favicon 改为 `/favicon.png`。
+- **构建部署**：仅前端变化，56 执行 `bash deploy/yuncai-build-on-56.sh web` 生成 tag `20261231-085039-e6df09a`；20 执行 `bash yuncai-deploy-web-20.sh 20261231-085039-e6df09a` 完成部署；56 后端保持 tag `20261231-042432-f2f7138` 未重启。
+- **验收**：`https://zb.imsg.nl/login` 标题 `账本`、favicon.png 200；页面卡片显示新蓝色账簿 logo + 账本字标，右上角无 GitHub，底部无协议文案；点击「立即注册」弹框显示「请输入登录密码，验证通过后才能注册新账号。」及占位符「请输入登录密码」；`/api/health` Healthy。
+- **commit**：`e6df09a`（已推送 `origin/custom`），随后 docs 提交记录本迭代。

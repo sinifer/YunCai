@@ -36,4 +36,5 @@
 - `src/YunCai/Modules/Identity/Api/AuthController.cs`：`verify-register-password` 接口与注册/手机登录门禁
 - `src/YunCai/Program.cs`：注入 `RegisterGuardService`、限流策略 `register-verify`
 - `src/YunCai/appsettings.json`：`YunCai:RegisterVerifyUsername`
-- `ui/src/pages/login/index.tsx`、`ui/src/api/auth.ts`、`ui/src/auth/AuthContext.tsx`：登录页「立即注册」sinifer 密码弹框
+- `ui/src/pages/login/index.tsx`、`ui/src/api/auth.ts`、`ui/src/auth/AuthContext.tsx`：登录页「立即注册」密码弹框、去协议文案与 GitHub 入口
+- `ui/src/components/brand/BrandLogo.tsx`、`ui/src/assets/logo-zhangben.png`、`ui/public/favicon.png`、`ui/index.html`、`ui/src/pages/legal/index.tsx`：账本品牌字标与 CoreCode 生成的新 logo

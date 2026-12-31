@@ -38,3 +38,5 @@
 - `src/YunCai/appsettings.json`：`YunCai:RegisterVerifyUsername`
 - `ui/src/pages/login/index.tsx`、`ui/src/api/auth.ts`、`ui/src/auth/AuthContext.tsx`：登录页「立即注册」密码弹框、去协议文案与 GitHub 入口
 - `ui/src/components/brand/BrandLogo.tsx`、`ui/src/assets/logo-zhangben.png`、`ui/public/favicon.png`、`ui/index.html`、`ui/src/pages/legal/index.tsx`：账本品牌字标与 CoreCode 生成的新 logo
+- `src/YunCai/Modules/Identity/Application/EmailOptions.cs`、`IEmailSender.cs`、`EmailCodeService.cs`、`Modules/Identity/Infrastructure/Email/*`、`Migrations/20261231093122_AddUserEmail.*`：邮箱验证码/邮箱登录/绑定邮箱
+- `ui/src/pages/profile/index.tsx`：个人中心邮箱展示与绑定/更换邮箱

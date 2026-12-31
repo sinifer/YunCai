@@ -56,3 +56,14 @@
 - **构建部署**：仅前端变化，56 执行 `bash deploy/yuncai-build-on-56.sh web` 生成 tag `20261231-085039-e6df09a`；20 执行 `bash yuncai-deploy-web-20.sh 20261231-085039-e6df09a` 完成部署；56 后端保持 tag `20261231-042432-f2f7138` 未重启。
 - **验收**：`https://zb.imsg.nl/login` 标题 `账本`、favicon.png 200；页面卡片显示新蓝色账簿 logo + 账本字标，右上角无 GitHub，底部无协议文案；点击「立即注册」弹框显示「请输入登录密码，验证通过后才能注册新账号。」及占位符「请输入登录密码」；`/api/health` Healthy。
 - **commit**：`e6df09a`（已推送 `origin/custom`），随后 docs 提交记录本迭代。
+
+## 2026-12-31 · 基线 v1.9.12 · 迭代 7：新增邮箱注册验证、邮箱登录、邮箱找回密码与邮箱绑定
+
+- **feat(email-auth)**：
+  - 数据库/模型：`User` 新增 `Email`（统一小写，唯一索引，最大 100）与 `EmailVerifiedAt`；新增 EF 迁移 `20261231093122_AddUserEmail`（`users.email`、`users.email_verified_at`、`IX_users_email`）；`UserDto` 返回 `email`/`emailVerified`；`UserRepository` 新增 `FindByEmail`，关键字搜索含邮箱。
+  - 邮件验证码：新增 `EmailOptions`（配置节 `YunCai:Email`）、`IEmailSender`、`EmailCodeService`（6 位验证码，5 分钟有效，60 秒重发，按用途 register/reset/bind 分桶，日额度/失败次数限制，仅存内存缓存）；新增 `SmtpEmailSender`（System.Net.Mail + STARTTLS）、`MockEmailSender`（仅 Development）、`UnconfiguredEmailSender`。56 `.env` 新增 `YUNCAI_EMAIL_PROVIDER=Smtp`、`YUNCAI_SMTP_HOST=imsg-nl-smtp.dynu.com`、`YUNCAI_SMTP_PORT=2525`（56 出口 2525 可通，587 不可达）、`YUNCAI_SMTP_USE_STARTTLS=true`、`YUNCAI_SMTP_USERNAME=noreply@imsg.nl`、`YUNCAI_SMTP_PASSWORD`（仅存 56 `.env`）、`YUNCAI_SMTP_FROM_ADDRESS=noreply@imsg.nl`、`YUNCAI_SMTP_FROM_NAME=账本`；`deploy/yuncai-compose.backend-56.override.yml` 注入 `YunCai__Email__*` 环境变量。
+  - 接口：新增 `POST /api/Auth/email-code`（匿名，限流 `email` 每 IP 10 次/10 分钟；purpose=register/reset，注册校验邮箱未占用、找回校验邮箱已注册）、`POST /api/Auth/bind-email-code`（登录用户发送绑定邮箱验证码）、`PUT /api/Auth/email`（登录用户验证码校验后绑定/更换邮箱）；`POST /api/Auth/register` 改为 `email + emailCode + password + verifyPassword`，校验邮箱验证码后创建用户名=邮箱的账号（`EmailVerifiedAt` 落库）；`POST /api/Auth/login` 优先按邮箱（不区分大小写）查找，兼容手机号/用户名历史账号，错误提示改为「邮箱或密码错误」；`POST /api/Auth/reset-password` 改为 `email + code + newPassword`，校验 reset 邮箱验证码后重置密码。
+  - 前端：`ui/src/pages/login/index.tsx` 登录标题「手机号密码登录」→「邮箱密码登录」、输入框占位「请输入手机号」→「请输入邮箱」；注册标题「邮箱注册」，新增邮箱验证码输入与获取按钮；找回密码改为邮箱 + 邮箱验证码 + 新密码；保留「立即注册」sinifer 密码弹窗；`ui/src/api/auth.ts`、`ui/src/auth/AuthContext.tsx` 增加 `sendEmailCode`/`sendBindEmailCode`/`bindEmail` 并更新 register/resetPassword 参数；`ui/src/pages/profile/index.tsx` 显示邮箱及验证状态，新增「绑定邮箱/更换邮箱」弹窗（邮箱验证码）。
+- **构建部署**：56 `bash deploy/yuncai-build-on-56.sh all` 生成 tag `20261231-093235-16e06cf`；`bash deploy/yuncai-deploy-on-56.sh 20261231-093235-16e06cf` 完成 migrate（Exited 0，新增 email 列/唯一索引）与 api/tax 部署；20 `bash yuncai-deploy-web-20.sh 20261231-093235-16e06cf` 完成前端部署。
+- **验收**：数据库 `users.email`、`users.email_verified_at`、`IX_users_email` 已创建；线上 `/api/Auth/email-code` 非法邮箱/未注册找回返回 400，真实 SMTP 发送至 `noreply@imsg.nl` 返回 200（`success:true`）；用临时用户验证邮箱密码登录 200、错误密码 401「邮箱或密码错误」；临时 Mock API 端到端验证：发送注册验证码 → 错误 sinifer 密码 400 → 正确注册 200（emailVerified=true）→ 邮箱登录 200 → 发送找回验证码 → 重置密码 200 → 旧密码 401/新密码 200，全部通过并清理测试用户；线上登录页打包产物含「邮箱密码登录」「请输入邮箱」「邮箱注册」「邮箱验证码」等新文案；`/api/health` Healthy。
+- **commit**：`16e06cf`（待本次 docs 提交后推送）。

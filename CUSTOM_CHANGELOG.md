@@ -27,3 +27,8 @@
 
 - **docs(changelog)**：将 `CUSTOM_CHANGELOG.md` 规范为与 ezBookkeeping 一致的迭代记录格式（日期/基线 tag/改动摘要/commit hash/部署 tag），并明确日后规则：凡对 YunCai 原文件或逻辑做更改，默认同步 git 迭代记录（`custom` 分支 commit + push + 更新本文件）与对话记忆文件，无需再询问；上游升级按 `UPGRADE_CHECKLIST.md` 执行。
 - **commit**：本次提交（docs 记录本身）。
+
+## 2026-12-31 · 基线 v1.9.12 · 迭代 4：访问根路径重定向到 /login
+
+- **fix(web-20)**：`deploy/web-20-nginx.conf` 的 `location = /` 由 `try_files /index.html =404;` 改为 `return 302 /login;`，并在 server 块添加 `absolute_redirect off;`，避免 web 容器 host 网络监听 `127.0.0.1:8088` 时 Nginx 自动生成带 `:8088` 的绝对 Location。已同步到 20 `/www/wwwroot/yuncai/web-20-nginx.conf` 并重启 `yuncai-web-web-1`；验证 `https://zb.imsg.nl/` → `HTTP/2 302`、`location: /login`，跟随跳转到 `https://zb.imsg.nl/login` 返回 200，`https://zb.imsg.nl/api/health` 返回 Healthy。
+- **commit**：`3bb0de3`（根路径跳转初版，已推送）、`c1c68c6`（相对重定向修复，已推送 `origin/custom`）。

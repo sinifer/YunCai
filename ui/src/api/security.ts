@@ -100,7 +100,7 @@ export function adminResetPassword(
 /** 换取高危操作令牌（5 分钟有效），请求头 X-Step-Up-Token 携带。 */
 export function requestStepUpToken(
   token: string,
-  payload: { password?: string; smsCode?: string },
+  payload: { password: string },
 ): Promise<{ token: string; expiresInSeconds: number }> {
   return request<{ token: string; expiresInSeconds: number }>(
     '/auth/step-up',

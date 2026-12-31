@@ -160,27 +160,6 @@ else
         YunCai.Modules.Identity.Infrastructure.Email.UnconfiguredEmailSender>();
 }
 
-builder.Services.Configure<YunCai.Modules.Identity.Application.SmsOptions>(
-    builder.Configuration.GetSection("YunCai:Sms"));
-builder.Services.AddSingleton<YunCai.Modules.Identity.Application.SmsCodeService>();
-string smsProvider = builder.Configuration["YunCai:Sms:Provider"] ?? string.Empty;
-if (string.Equals(smsProvider, "Aliyun", StringComparison.OrdinalIgnoreCase))
-{
-    builder.Services.AddSingleton<YunCai.Modules.Identity.Application.ISmsSender,
-        YunCai.Modules.Identity.Infrastructure.Sms.AliyunSmsSender>();
-}
-else if (builder.Environment.IsDevelopment()
-    && string.Equals(smsProvider, "Mock", StringComparison.OrdinalIgnoreCase))
-{
-    builder.Services.AddSingleton<YunCai.Modules.Identity.Application.ISmsSender,
-        YunCai.Modules.Identity.Infrastructure.Sms.MockSmsSender>();
-}
-else
-{
-    builder.Services.AddSingleton<YunCai.Modules.Identity.Application.ISmsSender,
-        YunCai.Modules.Identity.Infrastructure.Sms.UnconfiguredSmsSender>();
-}
-
 builder.Services.AddScoped<YunCai.Modules.AccountSets.Domain.IAccountSetRepository, YunCai.Modules.AccountSets.Infrastructure.AccountSetRepository>();
 builder.Services.AddScoped<YunCai.Modules.Accounting.Domain.IAccountRepository, YunCai.Modules.Accounting.Infrastructure.AccountRepository>();
 builder.Services.AddScoped<YunCai.Modules.Accounting.Domain.IPresetAccountRepository, YunCai.Modules.Accounting.Infrastructure.PresetAccountRepository>();
@@ -453,16 +432,6 @@ builder.Services.AddRateLimiter(options =>
             {
                 PermitLimit = 10,
                 Window = TimeSpan.FromMinutes(5),
-                QueueLimit = 0
-            }));
-    // 验证码发送另设更严的窗口，配合业务层「同一手机号 60 秒一次」防止短信轰炸。
-    options.AddPolicy("sms", httpContext =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-            factory: _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = 10,
-                Window = TimeSpan.FromMinutes(10),
                 QueueLimit = 0
             }));
     // 邮箱验证码发送与短信同样按 IP 限流，配合业务层 60 秒间隔和日额度防轰炸。

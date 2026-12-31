@@ -4,7 +4,6 @@ import {
   changePassword as changePasswordApi,
   fetchMe,
   login as loginApi,
-  loginByPhone as loginByPhoneApi,
   register as registerApi,
   setPassword as setPasswordApi,
   updateDisplayName as updateDisplayNameApi,
@@ -23,8 +22,7 @@ interface AuthContextValue {
   isAuthenticated: boolean
   /** 已登录但还没设置密码（手机号首次验证码登录）：需要先补设密码才能进后台。 */
   needsPasswordSetup: boolean
-  login: (username: string, password: string) => Promise<UserInfo>
-  loginByPhone: (phone: string, code: string) => Promise<UserInfo>
+  login: (email: string, password: string) => Promise<UserInfo>
   register: (email: string, emailCode: string, password: string, verifyPassword: string) => Promise<UserInfo>
   setPassword: (password: string) => Promise<UserInfo>
   changePassword: (currentPassword: string | null, newPassword: string) => Promise<UserInfo>
@@ -136,12 +134,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const login = useCallback(
-    async (username: string, password: string) => applyLogin(await loginApi(username, password)),
-    [applyLogin],
-  )
-
-  const loginByPhone = useCallback(
-    async (phone: string, code: string) => applyLogin(await loginByPhoneApi(phone, code)),
+    async (email: string, password: string) => applyLogin(await loginApi(email, password)),
     [applyLogin],
   )
 
@@ -198,7 +191,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAuthenticated: status === 'authenticated',
       needsPasswordSetup,
       login,
-      loginByPhone,
       register,
       setPassword,
       changePassword,
@@ -206,7 +198,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       bindEmail,
       logout,
     }),
-    [token, user, status, needsPasswordSetup, login, loginByPhone, register, setPassword, changePassword, updateDisplayName, bindEmail, logout],
+    [token, user, status, needsPasswordSetup, login, register, setPassword, changePassword, updateDisplayName, bindEmail, logout],
   )
 
   return <AuthContext value={value}>{children}</AuthContext>

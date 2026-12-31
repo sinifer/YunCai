@@ -5,7 +5,7 @@ export interface UserInfo {
   phone?: string | null
   email?: string | null
   emailVerified?: boolean
-  /** 是否已设置密码；手机验证码首次登录自动建号后为 false，需要先补设密码。 */
+  /** 是否已设置密码。 */
   hasPassword: boolean
   /** 系统管理员可管理登录账号（开户 / 停用 / 重置密码）。 */
   isSystemAdmin?: boolean
@@ -20,11 +20,11 @@ export interface LoginResponse {
   user: UserInfo
 }
 
-export interface SmsCodeResponse {
+export interface EmailCodeResponse {
   success: boolean
   retrySeconds: number
   message: string
-  /** 本地模拟短信时回显的验证码；真实通道下为空。 */
+  /** 本地模拟邮件时回显的验证码；真实通道下为空。 */
   debugCode?: string | null
 }
 
@@ -60,31 +60,24 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
   return res.json() as Promise<T>
 }
 
-export function login(username: string, password: string): Promise<LoginResponse> {
+export function login(email: string, password: string): Promise<LoginResponse> {
   return request<LoginResponse>('/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ username, password }),
-  })
-}
-
-export function sendSmsCode(phone: string): Promise<SmsCodeResponse> {
-  return request<SmsCodeResponse>('/auth/sms-code', {
-    method: 'POST',
-    body: JSON.stringify({ phone }),
+    body: JSON.stringify({ username: email, password }),
   })
 }
 
 /** 发送邮箱验证码；purpose=register（注册验证）/ reset（找回密码）。 */
-export function sendEmailCode(email: string, purpose: 'register' | 'reset'): Promise<SmsCodeResponse> {
-  return request<SmsCodeResponse>('/auth/email-code', {
+export function sendEmailCode(email: string, purpose: 'register' | 'reset'): Promise<EmailCodeResponse> {
+  return request<EmailCodeResponse>('/auth/email-code', {
     method: 'POST',
     body: JSON.stringify({ email, purpose }),
   })
 }
 
 /** 已登录用户向待绑定邮箱发送验证码。 */
-export function sendBindEmailCode(token: string, email: string): Promise<SmsCodeResponse> {
-  return request<SmsCodeResponse>(
+export function sendBindEmailCode(token: string, email: string): Promise<EmailCodeResponse> {
+  return request<EmailCodeResponse>(
     '/auth/bind-email-code',
     { method: 'POST', body: JSON.stringify({ email }) },
     token,
@@ -98,13 +91,6 @@ export function bindEmail(token: string, email: string, code: string): Promise<U
     { method: 'PUT', body: JSON.stringify({ email, code }) },
     token,
   )
-}
-
-export function loginByPhone(phone: string, code: string): Promise<LoginResponse> {
-  return request<LoginResponse>('/auth/login-by-phone', {
-    method: 'POST',
-    body: JSON.stringify({ phone, code }),
-  })
 }
 
 /** 注册前验证 sinifer 账号登录密码；验证通过后才允许进入注册表单。 */

@@ -7,7 +7,7 @@ using YunCai.SharedKernel.Infrastructure.Security;
 namespace YunCai.Modules.Identity.Application
 {
     /// <summary>
-    /// 高危操作二次确认：要求当前登录用户重新提供密码（已设密）或手机验证码，
+    /// 高危操作二次确认：要求当前登录用户重新提供登录密码，
     /// 换取 5 分钟有效、一次性使用的确认令牌。令牌用 Data Protection 签名，无需落库。
     /// </summary>
     public sealed class StepUpService : IStepUpValidator
@@ -16,24 +16,21 @@ namespace YunCai.Modules.Identity.Application
         private const int ValidSeconds = 300;
 
         private readonly IUserRepository _users;
-        private readonly SmsCodeService _smsCodes;
         private readonly IDataProtector _protector;
         private readonly IMemoryCache _cache;
 
         public StepUpService(
             IUserRepository users,
-            SmsCodeService smsCodes,
             IDataProtectionProvider dataProtection,
             IMemoryCache cache)
         {
             _users = users;
-            _smsCodes = smsCodes;
             _protector = dataProtection.CreateProtector("yuncai.step-up.v1");
             _cache = cache;
         }
 
-        /// <summary>校验密码或验证码并签发一次性确认令牌；两者都不正确时抛 ArgumentException。</summary>
-        public StepUpResult Issue(string userId, string? password, string? smsCode)
+        /// <summary>校验登录密码并签发一次性确认令牌；密码不正确时抛 ArgumentException。</summary>
+        public StepUpResult Issue(string userId, string? password)
         {
             var user = _users.FindById(userId) ?? throw new ArgumentException("用户不存在。");
             if (!user.IsActive)
@@ -41,16 +38,14 @@ namespace YunCai.Modules.Identity.Application
                 throw new ArgumentException("账号已停用。");
             }
 
-            var hasPassword = !string.IsNullOrEmpty(user.PasswordHash);
-            var passwordOk = hasPassword
-                             && !string.IsNullOrEmpty(password)
-                             && PasswordHasher.Verify(password, user.PasswordHash!);
-            var smsOk = !string.IsNullOrWhiteSpace(smsCode)
-                        && !string.IsNullOrWhiteSpace(user.Phone)
-                        && _smsCodes.Verify(user.Phone!, smsCode);
-            if (!passwordOk && !smsOk)
+            if (string.IsNullOrEmpty(user.PasswordHash))
             {
-                throw new ArgumentException(hasPassword ? "密码不正确。" : "验证码无效或已过期。");
+                throw new ArgumentException("当前账号未设置登录密码，无法完成身份确认。");
+            }
+
+            if (string.IsNullOrEmpty(password) || !PasswordHasher.Verify(password, user.PasswordHash))
+            {
+                throw new ArgumentException("密码不正确。");
             }
 
             var nonce = Guid.NewGuid().ToString("N");
@@ -95,8 +90,6 @@ namespace YunCai.Modules.Identity.Application
     public sealed class StepUpRequest
     {
         public string? Password { get; init; }
-
-        public string? SmsCode { get; init; }
     }
 
     public sealed class StepUpResult

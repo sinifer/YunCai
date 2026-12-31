@@ -122,12 +122,6 @@ namespace YunCai.Modules.Identity.Application
         public string Password { get; set; } = string.Empty;
     }
 
-    /// <summary>发送登录验证码的请求。</summary>
-    public class SendSmsCodeRequest
-    {
-        public string Phone { get; set; } = string.Empty;
-    }
-
     /// <summary>发送邮箱验证码请求；purpose：register（注册）/ reset（找回密码）。</summary>
     public class SendEmailCodeRequest
     {
@@ -163,25 +157,4 @@ namespace YunCai.Modules.Identity.Application
         public string Code { get; set; } = string.Empty;
     }
 
-    /// <summary>发送结果；模拟通道会通过 DebugCode 回显验证码，方便本地开发登录。</summary>
-    public class SendSmsCodeResult
-    {
-        public bool Success { get; init; }
-        public int RetrySeconds { get; init; }
-        public string Message { get; init; } = string.Empty;
-        public string? DebugCode { get; init; }
-    }
-
-    /// <summary>手机号 + 验证码登录；手机号首次登录时自动创建账号。</summary>
-    public class PhoneLoginCommand : IRequest<LoginResult?>
-    {
-        [Required]
-        public string Phone { get; set; } = string.Empty;
-
-        [Required]
-        public string Code { get; set; } = string.Empty;
-
-        /// <summary>未注册手机号首次自动建号时同样需要校验注册验证密码。</summary>
-        public string? VerifyPassword { get; set; }
-    }
 }

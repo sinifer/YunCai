@@ -15,7 +15,6 @@ namespace YunCai.Modules.Identity.Api
     public class AuthController : ControllerBase
     {
         private readonly IMediator _mediator;
-        private readonly SmsCodeService _smsCodes;
         private readonly EmailCodeService _emailCodes;
         private readonly StepUpService _stepUp;
         private readonly RegisterGuardService _registerGuard;
@@ -23,14 +22,12 @@ namespace YunCai.Modules.Identity.Api
 
         public AuthController(
             IMediator mediator,
-            SmsCodeService smsCodes,
             EmailCodeService emailCodes,
             StepUpService stepUp,
             RegisterGuardService registerGuard,
             YunCai.Modules.Identity.Domain.IUserRepository users)
         {
             _mediator = mediator;
-            _smsCodes = smsCodes;
             _emailCodes = emailCodes;
             _stepUp = stepUp;
             _registerGuard = registerGuard;
@@ -51,29 +48,6 @@ namespace YunCai.Modules.Identity.Api
                 return Ok(new { valid = true });
             }
             catch (ArgumentException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
-        }
-
-        /// <summary>
-        /// 发送手机登录验证码；本地开发为模拟发送，验证码通过 debugCode 回显。
-        /// </summary>
-        [HttpPost("sms-code")]
-        [AllowAnonymous]
-        [EnableRateLimiting("sms")]
-        public async Task<ActionResult<SendSmsCodeResult>> SendSmsCode(
-            [FromBody] SendSmsCodeRequest request,
-            CancellationToken cancellationToken)
-        {
-            try
-            {
-                return Ok(await _smsCodes.SendAsync(
-                    request.Phone,
-                    HttpContext.Connection.RemoteIpAddress?.ToString(),
-                    cancellationToken));
-            }
-            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
             {
                 return BadRequest(new { message = ex.Message });
             }
@@ -185,24 +159,6 @@ namespace YunCai.Modules.Identity.Api
         }
 
         /// <summary>
-        /// 手机号 + 验证码登录；手机号首次登录自动创建账号。
-        /// </summary>
-        [HttpPost("login-by-phone")]
-        [AllowAnonymous]
-        [EnableRateLimiting("login")]
-        public async Task<ActionResult<LoginResult>> LoginByPhone([FromBody] PhoneLoginCommand request)
-        {
-            try
-            {
-                return Ok(await _mediator.Send(request));
-            }
-            catch (ArgumentException ex)
-            {
-                return Unauthorized(new { message = ex.Message });
-            }
-        }
-
-        /// <summary>
         /// 使用用户名/密码登录，成功后返回 JWT 令牌。
         /// </summary>
         [HttpPost("login")]
@@ -282,8 +238,8 @@ namespace YunCai.Modules.Identity.Api
         }
 
         /// <summary>
-        /// 高危操作二次确认：用当前密码或手机验证码换取 5 分钟有效的一次性令牌，
-        /// 请求头 X-Step-Up-Token 携带。短信验证码走 /Auth/sms-code 发送。
+        /// 高危操作二次确认：用当前登录密码换取 5 分钟有效的一次性令牌，
+        /// 请求头 X-Step-Up-Token 携带。
         /// </summary>
         [HttpPost("step-up")]
         [Authorize]
@@ -297,7 +253,7 @@ namespace YunCai.Modules.Identity.Api
 
             try
             {
-                return Ok(_stepUp.Issue(id, request.Password, request.SmsCode));
+                return Ok(_stepUp.Issue(id, request.Password));
             }
             catch (ArgumentException ex)
             {
@@ -305,7 +261,7 @@ namespace YunCai.Modules.Identity.Api
             }
         }
 
-        /// <summary>忘记密码：手机验证码 + 新密码。短信验证码走 /Auth/sms-code 发送。</summary>
+        /// <summary>忘记密码：邮箱验证码 + 新密码。邮箱验证码走 /Auth/email-code 发送。</summary>
         [HttpPost("reset-password")]
         [AllowAnonymous]
         [EnableRateLimiting("login")]
@@ -371,9 +327,7 @@ namespace YunCai.Modules.Identity.Api
             return user is null ? Unauthorized() : Ok(user);
         }
 
-        /// <summary>
-        /// 手机号首次登录后设置密码；设置成功即完成引导，可直接用密码登录。
-        /// </summary>
+        /// <summary>设置登录密码；设置成功即可直接用邮箱 + 密码登录。</summary>
         [HttpPost("set-password")]
         [Authorize]
         [EnableRateLimiting("login")]

@@ -239,7 +239,6 @@ export default function ProfilePage() {
                         </Field>
                         <Field label="身份">{user?.isSystemAdmin ? <Tag color="blue">系统管理员</Tag> : "普通用户"}</Field>
                         <Field label="邮箱">{user?.email || "—"}</Field>
-                        <Field label="手机号">{user?.phone || "—"}</Field>
                         <Field label="注册时间">{fmt(user?.createdAt)}</Field>
                         <Field label="最后登录">{fmt(user?.lastLoginAt)}</Field>
                     </div>

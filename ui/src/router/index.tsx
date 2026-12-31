@@ -3,7 +3,6 @@ import { useEffect, useRef } from "react";
 import type { ComponentType, ReactNode } from "react";
 
 import NoAccountSetGuide from "@/pages/onboarding";
-import { PrivacyPage, TermsPage } from "@/pages/legal";
 import LoginPage from "@/pages/login";
 import InviteAcceptPage from "@/pages/invite";
 import DashboardLayout from "@/components/layout/dashboard/DashboardLayout";
@@ -78,23 +77,6 @@ function RedirectIfAuthed({ children }: { children: ReactNode }) {
 }
 
 /**
- * 官网首页整页跳转兜底：生产由 nginx、开发由 Vite 中间件把 GET / 直接指向静态稿
- * public/home.html。但 react-router 的客户端导航不会经过服务器，落到这个
- * 组件后需要整页跳转才能真正拿到静态稿。
- *
- * 目标必须是明确的静态文件路径 /home.html，而不是 /：跳到 / 时若 React 仍
- * 被挂载（如中间件未命中、命中旧 SPA 缓存），会再次匹配本组件 -> replace("/") ->
- * 又回 SPA，形成「正在打开官网…」无限闪。/home.html 在 dev 由 Vite 直接
- * serve public 文件、在生产由 nginx serve，永远是静态稿，绝不会进 SPA，故不会循环。
- */
-function HomeReload() {
-    useEffect(() => {
-        window.location.replace("/home.html");
-    }, []);
-    return <div className="flex min-h-svh items-center justify-center text-muted-foreground">正在打开官网…</div>;
-}
-
-/**
  * 根路径落地：解析默认账套后跳转到「/{accountSetId}」。
  * 没有任何账套时（如刚注册的账号）直接进入建账引导。
  */
@@ -131,24 +113,22 @@ function lazyRoute<M extends { [K in keyof M]: ComponentType }, K extends keyof 
 }
 
 const router = createBrowserRouter([
-    // 官网首页：GET / 由 nginx / Vite 中间件直接返回静态稿 home.html。
-    // 这里的组件只在客户端导航（不经服务器）落到 / 时兜底，整页重载回静态稿。
+    // 官网营销页已屏蔽：根路径与旧协议页统一回到登录页。
     {
         path: "/",
-        element: <HomeReload />,
+        element: <Navigate to="/login" replace />,
         errorElement: <RouteErrorElement />,
         hydrateFallbackElement: <AppLoading />,
     },
-    // 登录弹窗底部的协议链接指向这里，避免出现死链。
     {
         path: "/terms",
-        element: <TermsPage />,
+        element: <Navigate to="/login" replace />,
         errorElement: <RouteErrorElement />,
         hydrateFallbackElement: <AppLoading />,
     },
     {
         path: "/privacy",
-        element: <PrivacyPage />,
+        element: <Navigate to="/login" replace />,
         errorElement: <RouteErrorElement />,
         hydrateFallbackElement: <AppLoading />,
     },

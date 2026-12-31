@@ -32,3 +32,16 @@
 
 - **fix(web-20)**：`deploy/web-20-nginx.conf` 的 `location = /` 由 `try_files /index.html =404;` 改为 `return 302 /login;`，并在 server 块添加 `absolute_redirect off;`，避免 web 容器 host 网络监听 `127.0.0.1:8088` 时 Nginx 自动生成带 `:8088` 的绝对 Location。已同步到 20 `/www/wwwroot/yuncai/web-20-nginx.conf` 并重启 `yuncai-web-web-1`；验证 `https://zb.imsg.nl/` → `HTTP/2 302`、`location: /login`，跟随跳转到 `https://zb.imsg.nl/login` 返回 200，`https://zb.imsg.nl/api/health` 返回 Healthy。
 - **commit**：`3bb0de3`（根路径跳转初版，已推送）、`c1c68c6`（相对重定向修复，已推送 `origin/custom`）。
+
+## 2026-12-31 · 基线 v1.9.12 · 迭代 5：注册需验证 sinifer 登录密码（前后端双重门禁）
+
+- **feat(auth)**：新增 `RegisterGuardService`（`src/YunCai/Modules/Identity/Application/RegisterGuardService.cs`），按配置 `YunCai:RegisterVerifyUsername`（默认 `sinifer`，56 `.env` 为 `YUNCAI_REGISTER_VERIFY_USERNAME=sinifer`）查找账号并用 `PasswordHasher` 校验其登录密码；空密码/不匹配分别抛出 `请输入注册验证密码。`/`验证密码不正确。`。
+- **feat(api)**：
+  - `AuthController` 新增匿名接口 `POST /api/Auth/verify-register-password`（`register-verify` 限流：每 IP 10 次 / 5 分钟），供登录页弹框先验证 sinifer 密码。
+  - `POST /api/Auth/register` 的 `RegisterRequest` 新增必填语义字段 `verifyPassword`，`RegisterCommandHandler` 在创建账号前强制调用 `RegisterGuardService.ValidateOrThrow`，防止绕过前端直接注册。
+  - `POST /api/Auth/login-by-phone` 首次自动建号前同样要求 `verifyPassword`（`PhoneLoginCommandHandler`），封堵短信登录自动建号绕过路径。
+  - `appsettings.json` 新增 `YunCai:RegisterVerifyUsername=sinifer`；`deploy/yuncai-compose.backend-56.override.yml` 显式传入环境变量。
+- **feat(ui)**：登录页 `ui/src/pages/login/index.tsx` 点击「立即注册」不再直接进入注册表单，而是弹出 antd Modal 要求输入 sinifer 登录密码；调用 `/api/auth/verify-register-password` 成功后才进入注册步骤并保存已验证密码，注册提交时一并传给 `/api/auth/register`；验证失败在弹框内提示；返回登录/离开注册步骤清空已验证状态，`canSubmit` 要求已验证密码。`ui/src/api/auth.ts`、`ui/src/auth/AuthContext.tsx` 同步签名调整。
+- **构建部署**：56 执行 `bash deploy/yuncai-build-on-56.sh all` 生成 tag `20261231-042432-f2f7138`（api/web/tax）；`bash deploy/yuncai-deploy-on-56.sh 20261231-042432-f2f7138` 完成 56 后端部署（migrate Exited 0、api/tax Up、health Healthy）；20 执行 `bash yuncai-deploy-web-20.sh 20261231-042432-f2f7138` 完成前端更新。
+- **验收**：`https://zb.imsg.nl/` → 302 `/login` → 200；部署产物 JS 含「验证注册密码」「请输入 sinifer 账号的登录密码」；`POST /api/Auth/register` 未传 `verifyPassword` 返回 400「请输入注册验证密码。」，传错返回 400「验证密码不正确。」；`POST /api/Auth/verify-register-password` 传错返回 400；`/api/health` Healthy；数据库 `sinifer` 账号（phone `13750016085`）存在、启用且已设置密码哈希。
+- **commit**：`f2f7138`（已推送 `origin/custom`）。

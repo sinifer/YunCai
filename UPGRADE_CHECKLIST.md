@@ -27,3 +27,13 @@
 - [ ] 公网：`curl -fsS https://zb.imsg.nl/api/health` 返回 Healthy
 - [ ] 页面登录、账套、凭证、报表、智能报税入口正常
 - [ ] 回滚：保留上一个镜像 tag，必要时改 `.env` 的 `YUNCAI_IMAGE_TAG` 后重启；数据库迁移不可自动回滚，需用备份恢复
+
+## 4. 自定义改动文件清单（合并上游时重点对照）
+
+- `deploy/`：方案 C 构建/部署脚本与 20 nginx 配置（`yuncai-build-on-56.sh`、`yuncai-deploy-on-56.sh`、`yuncai-deploy-web-20.sh`、`yuncai-compose.backend-56.override.yml`、`yuncai-compose.web-20.yml`、`web-20-nginx.conf`）
+- `src/YunCai/Modules/Identity/Application/RegisterGuardService.cs`：注册门禁服务
+- `src/YunCai/Modules/Identity/Application/AuthDtos.cs`、`RegisterCommandHandler.cs`、`PhoneLoginCommandHandler.cs`：注册/首次自动建号校验 `verifyPassword`
+- `src/YunCai/Modules/Identity/Api/AuthController.cs`：`verify-register-password` 接口与注册/手机登录门禁
+- `src/YunCai/Program.cs`：注入 `RegisterGuardService`、限流策略 `register-verify`
+- `src/YunCai/appsettings.json`：`YunCai:RegisterVerifyUsername`
+- `ui/src/pages/login/index.tsx`、`ui/src/api/auth.ts`、`ui/src/auth/AuthContext.tsx`：登录页「立即注册」sinifer 密码弹框

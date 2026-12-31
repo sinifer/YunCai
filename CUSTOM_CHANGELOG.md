@@ -15,3 +15,4 @@
 - WireGuard 隧道：56 `10.66.0.1/24`，20 `10.66.0.2/24`，56 监听 UDP 51820。
 - 对外域名：`zb.imsg.nl` → 20 宝塔 Nginx 反代到 `127.0.0.1:8088`（HTTPS 在宝塔侧终止）。
 - 运行目录：56 源码 `/opt/yuncai-src`、产物 `/opt/yuncai-builds`、运行 `/opt/yuncai-runtime`；20 前端 `/www/wwwroot/yuncai`；备份 `/www/backup/yuncai`（56）。
+- 私有化调整：20 的 `web-20-nginx.conf` 将根路径 `/` 改为返回 SPA `index.html`（不再显示官方营销首页 `home.html`），配合 `YUNCAI_SHOW_OFFICIAL_SITE=false`。

@@ -67,3 +67,18 @@
 - **构建部署**：56 `bash deploy/yuncai-build-on-56.sh all` 生成 tag `20261231-093235-16e06cf`；`bash deploy/yuncai-deploy-on-56.sh 20261231-093235-16e06cf` 完成 migrate（Exited 0，新增 email 列/唯一索引）与 api/tax 部署；20 `bash yuncai-deploy-web-20.sh 20261231-093235-16e06cf` 完成前端部署。
 - **验收**：数据库 `users.email`、`users.email_verified_at`、`IX_users_email` 已创建；线上 `/api/Auth/email-code` 非法邮箱/未注册找回返回 400，真实 SMTP 发送至 `noreply@imsg.nl` 返回 200（`success:true`）；用临时用户验证邮箱密码登录 200、错误密码 401「邮箱或密码错误」；临时 Mock API 端到端验证：发送注册验证码 → 错误 sinifer 密码 400 → 正确注册 200（emailVerified=true）→ 邮箱登录 200 → 发送找回验证码 → 重置密码 200 → 旧密码 401/新密码 200，全部通过并清理测试用户；线上登录页打包产物含「邮箱密码登录」「请输入邮箱」「邮箱注册」「邮箱验证码」等新文案；`/api/health` Healthy。
 - **commit**：`16e06cf`（待本次 docs 提交后推送）。
+
+## 2026-12-31 · 基线 v1.9.12 · 迭代 8：彻底移除手机号登录/短信验证码体系，并屏蔽未登录可见的官网营销/协议页面
+
+- **refactor(auth)**：
+  - 后端删除手机号登录与短信验证码整套链路：移除 `AuthController` 的 `POST /api/Auth/sms-code`、`POST /api/Auth/login-by-phone`、`SendSmsCodeRequest/SendSmsCodeResult/PhoneLoginCommand`、`PhoneLoginCommandHandler`、`SmsCodeService`、`SmsOptions`、`ISmsSender` 及 `Infrastructure/Sms/*`（Aliyun/Mock/Unconfigured）；移除 Program 中的短信服务注册与 `sms` 限流策略；`appsettings.json` 移除 `YunCai:Sms` 配置节；`LoginCommandHandler` 仅按邮箱（不区分大小写）查找账号，不再支持手机号/用户名兜底。
+  - `StepUpService` 高危操作二次确认改为仅校验登录密码（移除手机验证码分支与 `StepUpRequest.SmsCode`）；前端 `ui/src/lib/step-up.tsx` 同步改为密码确认弹窗；`ui/src/api/security.ts` 的 `requestStepUpToken` 只接收 password。
+  - 前端 `ui/src/api/auth.ts` 移除 `sendSmsCode`/`loginByPhone` 与 `SmsCodeResponse`（改名 `EmailCodeResponse`）；`AuthContext` 移除 `loginByPhone`；保持邮箱注册/邮箱验证码/邮箱登录/邮箱找回/绑定邮箱流程。
+  - 个人中心 `ui/src/pages/profile/index.tsx` 删除「手机号」字段展示（保留业务成员/员工等业务手机号字段，不再作为登录账号）。
+- **fix(public-pages)**：
+  - 删除 `ui/public/home.html`（云财官方营销首页）、`ui/public/wechat-qr.jpg`、`ui/public/icons.svg`、`ui/public/robots.txt`、`ui/public/sitemap.xml`、`ui/public/favicon.svg`、`ui/public/downloads/README.md` 以及 `ui/src/pages/legal/index.tsx`（服务条款/隐私政策页面，旧路由 `/terms`、`/privacy` 均改为跳转 `/login`）。
+  - `ui/src/router/index.tsx`：移除 `HomeReload` 与法律页引用，`/`、`/terms`、`/privacy` 均重定向 `/login`；保留受保护的 `/app`、账套页面、`/admin`、`/invite/:token` 与公开的 `/login`。
+  - `ui/nginx.conf` 与 `deploy/web-20-nginx.conf`：根路径 `location = /` 返回 302 `/login`；显式屏蔽 `/home.html`、`/wechat-qr.jpg`、`/icons.svg`、`/robots.txt`、`/sitemap.xml`、`/favicon.svg`、`/downloads/README.md`（404）及 `/terms`、`/privacy`（302 `/login`）。
+- **构建部署**：56 `bash deploy/yuncai-build-on-56.sh all` → tag `20261231-101219-7a21af2`；56 `bash deploy/yuncai-deploy-on-56.sh 20261231-101219-7a21af2`（migrate OK、api/tax Up、health OK）；20 `bash yuncai-deploy-web-20.sh 20261231-101219-7a21af2`，并同步 `/www/wwwroot/yuncai/web-20-nginx.conf`、强制重建 web 容器。
+- **验收**：`/` 302 `/login`，`/login` 200；`/home.html`、`/wechat-qr.jpg`、`/icons.svg`、`/robots.txt`、`/sitemap.xml`、`/favicon.svg`、`/downloads/README.md` 均 404；`/terms`、`/privacy` 302 `/login`；`POST /api/Auth/sms-code`、`POST /api/Auth/login-by-phone` 均 404；手机号调用 `/api/Auth/login` 返回 401「邮箱或密码错误」；`/api/health` Healthy；数据库确认 `me@imsg.nl` 已由用户验证（email_verified_at 非空）。
+- **commit**：`7a21af2`（待本次 docs 提交后推送）。

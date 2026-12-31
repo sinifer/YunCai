@@ -41,7 +41,7 @@ function LegalPage({
           <a href="/" className="flex items-center gap-2">
             <BrandLogo size={26} />
             <span className="text-[16px] font-medium tracking-tight" style={{ color: C.ink }}>
-              云财
+              账本
             </span>
           </a>
           <a

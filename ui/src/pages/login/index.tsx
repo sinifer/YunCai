@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { App, Button, Input, Modal, Segmented } from "antd";
 import type { InputRef } from "antd";
-import { Link, useLocation, useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import {
     ArrowLeftIcon,
     BrowseOffIcon,
     BrowseIcon,
-    LogoGithubFilledIcon,
     MailIcon,
     MobileIcon,
     LogoQqFilledIcon,
@@ -276,7 +275,7 @@ export default function LoginPage() {
   async function handleVerifyRegisterPassword() {
     if (verifyingPassword) return;
     if (!verifyPasswordInput) {
-      setVerifyError("请输入 sinifer 账号的登录密码");
+      setVerifyError("请输入登录密码");
       return;
     }
     setVerifyError(null);
@@ -297,7 +296,7 @@ export default function LoginPage() {
   async function handleRegisterSubmit() {
     if (!canSubmit) return;
     if (!verifiedRegisterPassword) {
-      setError("请先验证 sinifer 账号的登录密码");
+      setError("请先验证登录密码");
       openRegisterVerifyModal();
       return;
     }
@@ -370,41 +369,26 @@ export default function LoginPage() {
         ].join(","),
       }}
     >
-      {/* 顶部：GitHub 仓库入口常驻；品牌标识与「返回官网」只在官方站点模式下显示，
+      {/* 顶部：品牌标识与「返回官网」只在官方站点模式下显示，
           私有化部署在 site.config.js 里关掉 showOfficialSite 即可隐藏官网入口。 */}
-      <header className="relative z-10 flex items-center justify-between px-6 py-5 sm:px-10">
-        {showOfficialSite && (
-          <a href="/" className="inline-flex items-center gap-2.5" aria-label="云财首页">
+      {showOfficialSite && (
+        <header className="relative z-10 flex items-center justify-between px-6 py-5 sm:px-10">
+          <a href="/" className="inline-flex items-center gap-2.5" aria-label="账本首页">
             <BrandLogo size={26} />
             <span className="text-[15px] font-semibold tracking-tight" style={{ color: C.ink }}>
-              云财
+              账本
             </span>
           </a>
-        )}
-        <div className="ml-auto flex items-center gap-2.5">
           <a
-            href="https://github.com/datawalkcloud/YunCai"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="GitHub 开源仓库"
+            href="/"
             className="inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[12.5px] font-normal transition-colors hover:bg-(--muted)"
             style={{ color: C.sub, borderColor: C.line }}
           >
-            <LogoGithubFilledIcon />
-            GitHub
+            <ArrowLeftIcon />
+            返回官网
           </a>
-          {showOfficialSite && (
-            <a
-              href="/"
-              className="inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[12.5px] font-normal transition-colors hover:bg-(--muted)"
-              style={{ color: C.sub, borderColor: C.line }}
-            >
-              <ArrowLeftIcon />
-              返回官网
-            </a>
-          )}
-        </div>
-      </header>
+        </header>
+      )}
 
       <main className="flex flex-1 items-center justify-center px-5 pb-16">
         <div
@@ -415,7 +399,7 @@ export default function LoginPage() {
         <div className="flex items-center justify-center gap-2.5">
           <BrandLogo size={36} />
           <span className="text-[16px] font-medium tracking-tight" style={{ color: C.ink }}>
-            云财
+            账本
           </span>
         </div>
 
@@ -445,7 +429,7 @@ export default function LoginPage() {
 
         {step === "register" && (
           <p className="mt-3 text-center text-[12.5px] font-normal" style={{ color: C.sub }}>
-            已通过 sinifer 账号密码验证，请填写手机号与登录密码
+            已通过密码验证，请填写手机号与登录密码
           </p>
         )}
 
@@ -805,38 +789,11 @@ export default function LoginPage() {
           </>
         )}
 
-        {/* 提示（如重置密码成功）与协议不随登录方式一起隐藏 */}
-        {step === "login" && (
-          <>
-            {hint && (
-              <p className="mt-5 text-center text-[12px] font-normal" style={{ color: C.brand }}>
-                {hint}
-              </p>
-            )}
-
-            {/* 协议 */}
-            <p
-              className="mt-9 text-center text-[12.5px] font-normal leading-[1.7]"
-              style={{ color: C.sub }}
-            >
-              登录即表示已阅读并同意{" "}
-              <Link
-                to="/terms"
-                className="underline underline-offset-2 transition-colors hover:opacity-70"
-                style={{ color: C.ink }}
-              >
-                用户服务协议
-              </Link>{" "}
-              和{" "}
-              <Link
-                to="/privacy"
-                className="underline underline-offset-2 transition-colors hover:opacity-70"
-                style={{ color: C.ink }}
-              >
-                隐私政策
-              </Link>
-            </p>
-          </>
+        {/* 提示（如重置密码成功）不随登录方式一起隐藏 */}
+        {step === "login" && hint && (
+          <p className="mt-5 text-center text-[12px] font-normal" style={{ color: C.brand }}>
+            {hint}
+          </p>
         )}
         </div>
       </main>
@@ -856,7 +813,7 @@ export default function LoginPage() {
         }}
       >
         <p className="mb-3 text-[13px] font-normal" style={{ color: C.sub }}>
-          请输入 sinifer 账号的登录密码，验证通过后才能注册新账号。
+          请输入登录密码，验证通过后才能注册新账号。
         </p>
         <Input.Password
           variant="filled"
@@ -866,7 +823,7 @@ export default function LoginPage() {
           onChange={(e) => setVerifyPasswordInput(e.target.value)}
           autoComplete="current-password"
           maxLength={128}
-          placeholder="请输入 sinifer 登录密码"
+          placeholder="请输入登录密码"
           onPressEnter={() => void handleVerifyRegisterPassword()}
           autoFocus
         />

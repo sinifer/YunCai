@@ -82,3 +82,12 @@
 - **构建部署**：56 `bash deploy/yuncai-build-on-56.sh all` → tag `20261231-101219-7a21af2`；56 `bash deploy/yuncai-deploy-on-56.sh 20261231-101219-7a21af2`（migrate OK、api/tax Up、health OK）；20 `bash yuncai-deploy-web-20.sh 20261231-101219-7a21af2`，并同步 `/www/wwwroot/yuncai/web-20-nginx.conf`、强制重建 web 容器。
 - **验收**：`/` 302 `/login`，`/login` 200；`/home.html`、`/wechat-qr.jpg`、`/icons.svg`、`/robots.txt`、`/sitemap.xml`、`/favicon.svg`、`/downloads/README.md` 均 404；`/terms`、`/privacy` 302 `/login`；`POST /api/Auth/sms-code`、`POST /api/Auth/login-by-phone` 均 404；手机号调用 `/api/Auth/login` 返回 401「邮箱或密码错误」；`/api/health` Healthy；数据库确认 `me@imsg.nl` 已由用户验证（email_verified_at 非空）。
 - **commit**：`7a21af2`（待本次 docs 提交后推送）。
+
+## 2027-01-01 · 基线 v1.9.12 · 迭代 9：报税助手插件 1.1.5 适配 zb.imsg.nl（修复检测不到插件）
+
+- **fix(tax-extension)**：根因是 `yuncai-tax-extension-1.1.4.zip` 的 `manifest.json` 中 `host_permissions`、`externally_connectable.matches`、`content_scripts`（`webBridge.js`/`invoiceGuide.js`）只包含 `https://yuncai.datawalk.cn/*`，未包含 `https://zb.imsg.nl/*`；扩展虽在 Brave 启用但不会在账本页面注入桥接脚本，前端 `probeExtension` 收不到 `YUNCAI_EXTENSION_READY`。
+  - 生成 `ui/public/downloads/yuncai-tax-extension-1.1.5.zip`（移除旧 1.1.4）：manifest 版本 1.1.5；`host_permissions`、`externally_connectable.matches`、`webBridge.js` 内容脚本 matches 均加入 `https://zb.imsg.nl/*`；`background.js` 中 3 处 `sender.origin` 校验改为接受 `https://zb.imsg.nl` 与 `https://yuncai.datawalk.cn`；背景/弹窗默认 API 与站点地址改为 `https://zb.imsg.nl/api`、`https://zb.imsg.nl`；`popup.html/popup.js` 同步默认值。
+  - `ui/src/lib/tax-extension-download.ts` `OFFLINE_PACKAGE_VERSION` 改为 `1.1.5`；node 语法检查通过；构建后 `downloads/yuncai-tax-extension-1.1.5.zip`（125,968 字节）已托管，前端产物引用 `1.1.5`。
+- **构建部署**：仅前端变更，56 `bash deploy/yuncai-build-on-56.sh web` → tag `20270101-010622-6a3d3b4`；20 `bash yuncai-deploy-web-20.sh 20270101-010622-6a3d3b4`；后端保持 tag `20261231-101219-7a21af2` 未重启。
+- **验收**：`https://zb.imsg.nl/downloads/yuncai-tax-extension-1.1.5.zip` HTTP 200（125,968 字节）；web 容器 `assets/index-UB84cMvR.js` 含 `1.1.5`；zip manifest/content_scripts/externally_connectable 已含 `https://zb.imsg.nl/*`。
+- **commit**：`6a3d3b4`（已推送 `origin/custom`），随后 docs 提交记录本迭代。
